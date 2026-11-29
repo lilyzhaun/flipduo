@@ -11,14 +11,21 @@ android {
         applicationId = "com.flipduo.module"
         minSdk = 35
         targetSdk = 36
-        versionCode = 187
-        versionName = "0.7.19"
+        versionCode = 189
+        versionName = "0.7.21"
     }
     buildFeatures { compose = true; buildConfig = true }
     sourceSets["main"].java.srcDir("../native-hook/src")
     sourceSets["main"].resources.srcDir("../native-hook/resources")
     buildTypes {
-        release { isMinifyEnabled = false }
+        release {
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "compact-rules.pro")
+        }
+        create("compact") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+        }
     }
     lint { lintConfig = rootProject.file("lint.xml") }
     compileOptions {

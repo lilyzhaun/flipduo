@@ -80,15 +80,23 @@ public final class RuntimeStatus {
             for (Target t : list) if (process.equals(t.process)) return t;
             return null;
         }
+        Target forReceipt(String process, int pid) {
+            for (Target t : list) if (t.pid == pid && process.equals(t.process)) return t;
+            return find(process);
+        }
     }
 
     public enum Liveness { ALIVE, ENDED, UNCONFIRMED }
 
     public enum Verdict {
         WAITING("等待宿主回执"),
+        WAITING_CURRENT("等待新版宿主回执"),
         HISTORY("历史回执"),
         LEGACY("旧版回执"),
         VERSION_MISMATCH("模块版本不一致"),
+        NEEDS_RELOAD("宿主待重新加载"),
+        RELOADING("宿主正在重新加载"),
+        FAILED("宿主加载失败"),
         PENDING("等待应用当前配置"),
         RECEIVED_UNCONFIRMED("已接收当前配置"),
         CURRENT("当前版本已生效");
@@ -129,34 +137,53 @@ public final class RuntimeStatus {
     public static Host evaluate(String host, Receipt r, Targets t, int appModule, String appModuleName,
             int revision, long nowWall, long nowElapsed) {
         Liveness live = liveness(host, r, t, nowWall, nowElapsed);
-        String framework = framework(host, t, appModule);
+        Target target = t.forReceipt(process(host), r.pid);
+        boolean frameworkCurrent = target != null && target.state == TargetState.UP_TO_DATE && target.loadedVersion == appModule;
+        String framework = framework(t, target, appModule);
         boolean config = r.present && r.revision == revision;
         Verdict v;
         String detail;
-        if (!r.present) {
+        if (target != null && target.state == TargetState.FAILED) {
+            v = Verdict.FAILED;
+            detail = "框架报告加载失败；最近一次配置回执不能确认本次加载成功";
+        } else if (target != null && target.state == TargetState.RELOADING) {
+            v = Verdict.RELOADING;
+            detail = "框架正在重新加载；完成后可刷新确认";
+        } else if (target != null && target.state == TargetState.STALE && target.loadedVersion == appModule) {
+            v = Verdict.NEEDS_RELOAD;
+            detail = "版本号相同，但框架标记此进程仍需加载更新";
+        } else if (target != null && (target.state == TargetState.STALE || target.state == TargetState.UP_TO_DATE
+                && target.loadedVersion > 0 && target.loadedVersion != appModule)) {
+            v = Verdict.VERSION_MISMATCH;
+            detail = "框架未加载当前模块版本；重新加载宿主后确认";
+        } else if (!r.present) {
             v = Verdict.WAITING;
-            Target target = t.kind == Targets.AVAILABLE ? t.find(process(host)) : null;
-            if (target != null) detail = "框架显示模块已加载，宿主尚未回执；可能尚未挂载或该版本系统不兼容";
+            if (target != null && target.state == TargetState.UP_TO_DATE) detail = "框架显示模块已加载，宿主尚未回执；可能尚未挂载或该版本系统不兼容";
+            else if (target != null) detail = "框架尚未确认加载状态，宿主也尚未回执";
             else if (t.kind == Targets.AVAILABLE) detail = "宿主当前未运行本模块";
             else detail = "尚未收到宿主回执";
         } else if (live == Liveness.ENDED) {
             v = Verdict.HISTORY;
             detail = "最近回执来自已结束的进程，不代表当前运行状态";
+        } else if (frameworkCurrent && r.module > 0 && r.module != appModule) {
+            v = Verdict.WAITING_CURRENT;
+            detail = "框架已加载 " + version(appModuleName, appModule) + "，最近回执仍来自 " + version(r.moduleName, r.module);
         } else if (r.legacy()) {
             v = Verdict.LEGACY;
-            detail = "回执来自旧版模块，未提供版本；宿主重新加载后更新";
+            detail = "旧格式回执未提供模块版本，等待新的宿主回执";
         } else if (r.module != appModule) {
             v = Verdict.VERSION_MISMATCH;
             detail = "宿主运行 " + version(r.moduleName, r.module) + "，本机为 " + version(appModuleName, appModule) + "；重新加载宿主后生效";
         } else if (!config) {
             v = Verdict.PENDING;
             detail = "已收到第 " + r.revision + " 代配置，当前为第 " + revision + " 代";
-        } else if (live == Liveness.ALIVE) {
+        } else if (live == Liveness.ALIVE && frameworkCurrent) {
             v = Verdict.CURRENT;
             detail = "当前版本已接收第 " + revision + " 代配置";
         } else {
             v = Verdict.RECEIVED_UNCONFIRMED;
-            detail = t.kind == Targets.AVAILABLE ? "无法确认回执进程" : "当前框架无法确认宿主进程仍在运行";
+            detail = live == Liveness.ALIVE ? "已收到当前配置，框架尚未确认当前模块版本"
+                    : t.kind == Targets.AVAILABLE ? "无法确认回执进程" : "当前框架无法确认宿主进程仍在运行";
         }
         return new Host(host, v, live, detail, framework, config);
     }
@@ -166,19 +193,22 @@ public final class RuntimeStatus {
     }
 
     public static String framework(String host, Targets t, long appModule) {
+        return framework(t, t.find(process(host)), appModule);
+    }
+
+    private static String framework(Targets t, Target target, long appModule) {
         switch (t.kind) {
             case Targets.DISCONNECTED: return "框架未连接";
             case Targets.UNSUPPORTED: return "当前框架 API " + t.api + " 不支持查询运行目标";
             case Targets.FAILED: return "暂时无法查询运行目标";
             default: break;
         }
-        Target target = t.find(process(host));
         if (target == null) return "未运行或未加载本模块";
         switch (target.state) {
             case UP_TO_DATE:
                 return (target.loadedVersion == appModule ? "已加载当前版本" : "已加载 versionCode " + target.loadedVersion)
                         + " · PID " + target.pid;
-            case STALE: return "仍为旧版 versionCode " + target.loadedVersion + "，需重新加载 · PID " + target.pid;
+            case STALE: return (target.loadedVersion == appModule ? "同版本号更新，需重新加载" : "仍为旧版 versionCode " + target.loadedVersion + "，需重新加载") + " · PID " + target.pid;
             case RELOADING: return "正在重新加载 · PID " + target.pid;
             case FAILED: return "加载失败 · PID " + target.pid;
             default: return "状态未知 · PID " + target.pid;
@@ -200,15 +230,23 @@ public final class RuntimeStatus {
 
     private static Summary summarizeHosts(boolean connected, String connectionMessage, Host home, Host system) {
         if (!connected) return new Summary("等待框架连接", connectionMessage, false);
-        String outdated = names(home, system, Verdict.LEGACY, Verdict.VERSION_MISMATCH);
+        String failed = names(home, system, Verdict.FAILED);
+        if (failed != null) return new Summary(Verdict.FAILED.title, failed + "加载失败，请查看运行状态", false);
+        String reloading = names(home, system, Verdict.RELOADING);
+        if (reloading != null) return new Summary(Verdict.RELOADING.title, reloading + "正在重新加载，完成后可刷新确认", false);
+        String outdated = names(home, system, Verdict.VERSION_MISMATCH);
         if (outdated != null) return new Summary("宿主仍运行旧版本", outdated + "需重新加载后使用当前版本", false);
+        String needsReload = names(home, system, Verdict.NEEDS_RELOAD);
+        if (needsReload != null) return new Summary(Verdict.NEEDS_RELOAD.title, needsReload + "需重新加载以完成同版本号更新", false);
+        String oldReceipt = names(home, system, Verdict.WAITING_CURRENT, Verdict.LEGACY);
+        if (oldReceipt != null) return new Summary(Verdict.WAITING_CURRENT.title, oldReceipt + "的最近回执不含当前版本", false);
         String waiting = names(home, system, Verdict.WAITING, Verdict.HISTORY);
         if (waiting != null) return new Summary("等待宿主回执", waiting + "尚未回执当前运行状态", false);
         if (home.verdict == Verdict.PENDING || system.verdict == Verdict.PENDING)
             return new Summary("等待宿主应用配置", connectionMessage, false);
         if (home.verdict == Verdict.CURRENT && system.verdict == Verdict.CURRENT)
             return new Summary("配置已同步", "外屏桌面与系统界面运行当前版本，已接收当前配置", true);
-        return new Summary("配置已同步", "外屏桌面与系统界面已接收当前配置；暂无法确认宿主仍在运行", true);
+        return new Summary("配置已同步", "外屏桌面与系统界面已接收当前配置；暂无法确认两侧均已加载当前版本", true);
     }
 
     private static String names(Host home, Host system, Verdict a, Verdict b) {
@@ -217,5 +255,8 @@ public final class RuntimeStatus {
         if (h) return hostTitle(home.host);
         if (s) return hostTitle(system.host);
         return null;
+    }
+    private static String names(Host home, Host system, Verdict verdict) {
+        return names(home, system, verdict, verdict);
     }
 }

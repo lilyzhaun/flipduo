@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.21
+
+Changes since 0.7.19:
+
+- Long-press a card in the vertical cover-screen recents layout to open that app's display mode and content size settings. Enable the recent-task long-press option under **Settings → Cover screen behavior**. The shortcut is available for single-app cards belonging to the current user; horizontal cards still open system app info.
+- The full-featured release APK is now 3.85 MB, down from 25.93 MB, and uses the same signing key for in-place updates.
+- Restore the thumbnail to its normal size after a long press. Dismissing the menu, choosing an action, or pressing the next card no longer leaves a thumbnail shrunk.
+- Keep the recent-task menu open when an unrelated setting changes, such as a camera-ring color.
+- Show failed, reloading, or stale hosts accurately in the module status screen. Quick-restart results can also be read on Android versions before API 36.1.
+
+After updating from 0.7.19, reload FlipHome for the recents changes and System UI for the settings refresh changes. The recents touch paths were checked against all three target ROMs; neither HyperOS 3 target has on-device verification for this fix.
+
 ## 0.7.19
 
 Changes since 0.7.17:

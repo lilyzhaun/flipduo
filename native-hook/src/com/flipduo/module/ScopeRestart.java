@@ -6,6 +6,7 @@ package com.flipduo.module;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.EnumMap;
 import java.util.Map;
@@ -37,7 +38,8 @@ public final class ScopeRestart {
             boolean completed = process.waitFor(30, TimeUnit.SECONDS);
             if (!completed) process.destroyForcibly();
             // A regular file avoids blocking on a pipe retained by a root child after timeout.
-            return result(selected, Files.readString(output.toPath()), completed ? process.exitValue() : 12);
+            String text = new String(Files.readAllBytes(output.toPath()), StandardCharsets.UTF_8);
+            return result(selected, text, completed ? process.exitValue() : 12);
         } finally {
             if (process != null && process.isAlive()) process.destroyForcibly();
             output.delete();

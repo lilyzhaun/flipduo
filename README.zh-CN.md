@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-FlipDuo 是面向小米 MIX Flip 系列外屏的 LSPosed 模块及配套设置应用。本仓库提供 **0.7.19（187）** 的公开生产源码与必要构建文件，应用现有界面文案保留。
+FlipDuo 是面向小米 MIX Flip 系列外屏的 LSPosed 模块及配套设置应用。本仓库提供 **0.7.21（189）** 的公开生产源码与必要构建文件，应用现有界面文案保留。
 
 ## 功能
 
@@ -10,7 +10,7 @@ FlipDuo 是面向小米 MIX Flip 系列外屏的 LSPosed 模块及配套设置�
 - 外屏原生应用列表可选三列或四列；“编辑”旁的搜索支持点击触感和左滑退出，并可开启双击空白处锁屏。
 - 三合一与时钟的点按动作可分别设置，双行时钟支持自定义格式和预览。
 - 支持应用旁侧的纯黑或实时模糊背景。
-- 在「外屏应用显示」中按应用选择显示模式和内容大小，也可自定义外屏最近任务。
+- 在「外屏应用显示」中按应用选择显示模式和内容大小。开启最近任务卡片长按功能后，也可以从外屏纵向最近任务中的单应用卡片直达该应用的显示设置。
 - 「隐藏外屏状态」可为日历、通讯录与拨号、时钟、短信、录音机、计算器和兼容版本的相册选择普通布局，默认全关。
 - 「跟随系统」也可按应用调整外屏内容大小（70%–110%）；100% 是系统原大小，与全屏模式的缩放分别保存。
 - 可选通知全宽、已解锁外屏的原生通知长按菜单与带壳外屏截图。
@@ -41,7 +41,7 @@ FlipDuo 是面向小米 MIX Flip 系列外屏的 LSPosed 模块及配套设置�
 
 带壳截图适配已核对的系统截图1.6.3.44和1.6.3.47，同时保留旧现代管线与一代旧版流程；未知后续截图版本可能仍需单独适配。快速重启发送结束进程请求，由系统按需重新创建宿主；请求已发送不代表新版模块已加载。
 
-快速重启的结果读取目前使用从Android API 36.1起公开提供的`Files.readString`；这个可选应用内流程在更早运行环境中的兼容性尚未验证。
+快速重启使用最低支持版本（Android API 35）已有的接口读取结果。运行状态会区分宿主加载失败、正在重载和更新后仍需重载。
 
 当前不包含微信输入法专项适配。旧微信选择保留，系统框架加载新版策略后交回原生或其他模块；仅更新APK不会替换旧宿主内已加载的Hook，也不会自动撤销框架已有作用域。
 
@@ -67,7 +67,7 @@ Gradle Wrapper固定使用9.6.1并校验分发包摘要；依赖版本见Gradle�
 app/build/outputs/apk/release/app-release-unsigned.apk
 ```
 
-安装前请在本地使用自己的密钥签名。使用不同签名的已有安装不能直接覆盖升级。
+默认 release 使用 R8 瘦身，保留 LSPosed 模块入口和通过反射读取的配置字段。本地构建需自行签名；如要覆盖安装 GitHub 版本，请使用 [Releases](https://github.com/lilyzhaun/flipduo/releases) 中的原签名 APK。
 
 如需由本机调试密钥签名的开发包：
 
@@ -89,14 +89,14 @@ app/build/outputs/apk/release/app-release-unsigned.apk
 
 ## 对应版本源码
 
-**0.7.19（187）** 对应[完整源码标签 `v0.7.19`](https://github.com/lilyzhaun/flipduo/tree/v0.7.19)。自 0.7.17 起的变更见[更新日志](CHANGELOG.md#0719)，已发布的 APK 见 [GitHub Releases](https://github.com/lilyzhaun/flipduo/releases)。
+**0.7.21（189）** 对应[完整源码标签 `v0.7.21`](https://github.com/lilyzhaun/flipduo/tree/v0.7.21)。自 0.7.19 起的变更见[更新日志](CHANGELOG.md#0721)，签名 APK 见[本版 Release](https://github.com/lilyzhaun/flipduo/releases/tag/v0.7.21)。
 
 查阅旧版 0.7.9（177）请使用 [`v0.7.9-full`](https://github.com/lilyzhaun/flipduo/releases/tag/v0.7.9-full)；较早的 `v0.7.9` 标签只包含在 0.7.4 上补入的通知修复。
 
 升级时使用覆盖安装以保留应用设置。通过ADB安装时，明确使用非增量方式：
 
 ```sh
-adb install --no-incremental -r flipduo-0.7.19.apk
+adb install --no-incremental -r flipduo-0.7.21.apk
 ```
 
 公开构建配置移除了私有仪器测试依赖和本机SDK路径，提供构建该版本所需的生产源码；它不承诺逐字节复现发布者签名后的APK。
