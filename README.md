@@ -4,7 +4,7 @@
 
 FlipDuo is an LSPosed module and companion settings app for the cover screens of Xiaomi MIX Flip devices.
 
-This repository contains the public production source and build files for **0.7.19 (187)**. The app's existing interface text is preserved in its original language.
+This repository contains the public production source and build files for **0.7.21 (189)**. The app's existing interface text is preserved in its original language.
 
 ## Features
 
@@ -12,7 +12,7 @@ This repository contains the public production source and build files for **0.7.
 - Three- or four-column stock cover app list, local app search beside Edit with tap feedback and swipe-left dismissal, and optional double-tap on blank space to lock.
 - Configurable tap actions for the status indicator and clock, and independent formats for both clock lines.
 - Black or live blurred backgrounds beside supported apps.
-- Per-app display modes and content size under **Cover app display** (外屏应用显示), and cover-screen recent-task customization.
+- Per-app display modes and content size under **Cover app display** (外屏应用显示). With recent-task long press enabled, open the same settings directly from a single-app card in vertical cover-screen recents.
 - **Hide cover-screen state:** choose the regular layout for supported Xiaomi apps, including Calendar, Contacts and Dialer, Clock, Messaging, Recorder, Calculator, and compatible Gallery versions. All choices are off by default.
 - Adjust an app's cover-screen content size from 70% to 110% while keeping its system window layout. The default is 100%; fullscreen scaling is saved separately.
 - Optional full-width notifications, native long-press menus in the unlocked cover notification shade, and framed cover-screen screenshots.
@@ -43,7 +43,7 @@ Live blur uses one region across the rounded app corners and the side area while
 
 Framed screenshots support the verified Screenshot 1.6.3.44 and 1.6.3.47 pipelines while retaining the older modern and legacy paths. Unknown future Screenshot builds may require additional compatibility work. Quick restart sends process termination requests; the system restarts hosts as needed, and a sent request does not by itself confirm that the module has loaded.
 
-Quick-restart result reporting currently uses `Files.readString`, publicly available from Android API 36.1. Compatibility of this optional in-app flow with earlier runtimes remains unverified.
+Quick-restart result reporting uses a file-reading API available at the app's minimum Android API level (35). The status screen distinguishes a host that failed to load, is reloading, or still needs a reload after an update.
 
 WeType-specific adaptation is not included. Existing saved WeType choices are preserved but delegated to the system or other modules after the updated framework policy loads. Updating the APK alone does not replace hooks already loaded in host processes or revoke existing framework scopes.
 
@@ -73,7 +73,7 @@ Output:
 app/build/outputs/apk/release/app-release-unsigned.apk
 ```
 
-The release APK is unsigned. Sign it locally with your own key before installation. Existing installations signed with a different key cannot be updated in place with your build.
+The release build uses R8 to shrink the APK while keeping the LSPosed entry point and reflected settings fields. This local build is unsigned; sign it with your own key before installation. To update an installation from GitHub in place, use the publisher-signed APK from [Releases](https://github.com/lilyzhaun/flipduo/releases).
 
 For a locally debug-signed development APK:
 
@@ -95,14 +95,14 @@ The public source distribution does not include private signing material, test s
 
 ## Source releases
 
-For **0.7.19 (187)**, use the [complete source tag, `v0.7.19`](https://github.com/lilyzhaun/flipduo/tree/v0.7.19). See the [changelog](CHANGELOG.md#0719) for changes since 0.7.17 and [GitHub Releases](https://github.com/lilyzhaun/flipduo/releases) for published APKs.
+For **0.7.21 (189)**, use the [complete source tag, `v0.7.21`](https://github.com/lilyzhaun/flipduo/tree/v0.7.21). See the [changelog](CHANGELOG.md#0721) for changes since 0.7.19 and the [release](https://github.com/lilyzhaun/flipduo/releases/tag/v0.7.21) for the signed APK.
 
 For the older 0.7.9 (177) APK, use [`v0.7.9-full`](https://github.com/lilyzhaun/flipduo/releases/tag/v0.7.9-full). The earlier `v0.7.9` tag contains only the notification fix on top of 0.7.4.
 
 Update in place to retain app settings. For ADB installation, explicitly use the non-incremental path:
 
 ```sh
-adb install --no-incremental -r flipduo-0.7.19.apk
+adb install --no-incremental -r flipduo-0.7.21.apk
 ```
 
 The public build configuration omits private instrumentation-test dependencies and local SDK paths. It contains the production sources needed to build this version, rather than a byte-for-byte reproduction of a publisher-signed APK.

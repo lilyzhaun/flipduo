@@ -34,7 +34,7 @@ private data class LongPressAppsRoute(val key: NavigationKey)
 private data class SettingsRoute(val panel: SettingsPanel)
 
 @Composable
-fun FlipDuoUi() {
+fun FlipDuoUi(displayPackage: String? = null, closeDisplay: () -> Unit = {}) {
     val context = LocalContext.current
     // Process-wide store: settings saves outlive this composition and activity recreation.
     val controls = remember { ControlsStore.shared(context) }
@@ -72,6 +72,12 @@ fun FlipDuoUi() {
     MiuixTheme(controller = theme) {
         CompositionLocalProvider(LocalAppearance provides appearance, LocalShaderSupported provides shader, LocalHapticFeedback provides haptic) {
             RootPopupHost {
+                if (displayPackage != null) {
+                    CompositionLocalProvider(LocalBottomInset provides WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(), LocalRouteActive provides true) {
+                        key(displayPackage) { FullscreenAppsPage(controls, state, displayPackage, closeDisplay) }
+                    }
+                    return@RootPopupHost
+                }
                 Box(Modifier.fillMaxSize()) {
                     RootShell(covered = pages.isNotEmpty()) { root -> when (root) {
                         RootPage.HOME -> HomePage(controls, connection, state, ::manager) { navigate("runtime_status") }

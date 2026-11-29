@@ -210,8 +210,9 @@ final class CoverStatusPolicy {
             if (isCover(v.getDisplay())) tintFound |= findClockTint(v);
         }
         if (!tintFound) SystemStatusSource.statusTint(0, -1);
-        if (context != null) RuntimeReport.applied(context, "systemui", NativeModule.config());
+        report();
     }
+    static void report() { if (context != null) RuntimeReport.applied(context, "systemui", NativeModule.config()); }
     private static final class Entry {
         final WeakReference<View> root;
         Boolean hidden;

@@ -4,10 +4,13 @@
 package com.flipduo.module;
 
 import android.content.ComponentName;
+import android.app.ActivityOptions;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewParent;
 import java.lang.reflect.Field;
@@ -27,12 +30,17 @@ final class CoverRecents {
         try { cards = new Cards(module, loader); }
         catch (ReflectiveOperationException | RuntimeException error) { NativeModule.warning("Recents card actions unavailable; native listeners retained", error); }
     }
-    static void refresh() { if (cards != null) cards.refresh(); if (layouts != null) layouts.refresh(); }
+    static void refresh(DockConfig before, DockConfig after) {
+        boolean style = before.enabled != after.enabled || before.recentsStyle != after.recentsStyle;
+        if (cards != null && (style || before.recentsCardLongPress != after.recentsCardLongPress)) cards.refresh();
+        if (layouts != null && style) layouts.refresh();
+    }
 
     private static final class Cards {
         private final Class<?> stackClass, containerClass, horizontalClass;
         private final Method getTask, component, lock, header, showLock, getStyle, getViews, setMenu, isMenu, toHome, listenerInfo;
         private final Field locked, longListener;
+        private final Field taskUser;
         private final Field[] keys;
         private final Map<View, OriginalListener> originals = new WeakHashMap<>();
         private RecentsTaskMenu menu;
@@ -47,6 +55,10 @@ final class CoverRecents {
             getTask = taskView.getDeclaredMethod("getTask"); locked = field(task, "isLocked");
             keys = new Field[]{field(task,"key"),field(task,"cti1Key"),field(task,"cti2Key")};
             component = keys[0].getType().getMethod("getComponent");
+            Field user = null;
+            try { user = keys[0].getType().getField("userId"); }
+            catch (NoSuchFieldException | SecurityException unavailable) { /* Keep both existing actions on unknown builds. */ }
+            taskUser = user != null && user.getType() == int.class ? user : null;
             lock = loader.loadClass("com.miui.fliphome.RecentsAndFSGestureUtils")
                     .getDeclaredMethod("lockOrUnlockApp", task, boolean.class, Runnable.class);
             header = taskView.getDeclaredMethod("getHeaderView");
@@ -64,14 +76,14 @@ final class CoverRecents {
             });
             module.hook(taskView.getDeclaredMethod("onDetachedFromWindow")).intercept(chain -> {
                 Object result = chain.proceed();
-                if (anchor == chain.getThisObject()) dismiss(); return result;
+                if (anchor == chain.getThisObject()) closeMenu(); return result;
             });
             module.hook(stackClass.getDeclaredMethod("setVisibility", int.class)).intercept(chain -> {
                 Object result = chain.proceed();
-                if ((int) chain.getArg(0) != View.VISIBLE) dismiss(); return result;
+                if ((int) chain.getArg(0) != View.VISIBLE) closeMenu(); return result;
             });
             module.hook(containerClass.getDeclaredMethod("onBackPressed")).intercept(chain -> {
-                if (menu != null && menu.isShowing()) { dismiss(); return null; } return chain.proceed();
+                if (menu != null && menu.isShowing()) { menu.dismiss(); return null; } return chain.proceed();
             });
         }
         private boolean enabled() { DockConfig c = NativeModule.config(); return c.enabled && c.recentsCardLongPress; }
@@ -81,7 +93,7 @@ final class CoverRecents {
             view.setLongClickable(enabled() || old.longClickable);
         }
         void refresh() {
-            if (menu != null) menu.closeImmediately();
+            closeMenu();
             for (View view : new ArrayList<>(originals.keySet())) apply(view);
         }
         private boolean longClick(View view) {
@@ -95,12 +107,12 @@ final class CoverRecents {
                 } else show(view, parent, item, packageName);
                 return true;
             } catch (ReflectiveOperationException | RuntimeException error) {
-                if (menu != null) menu.closeImmediately();
+                closeMenu();
                 NativeModule.warning("Could not open native task actions", error); return false;
             }
         }
         private void show(View view, View parent, Object item, String packageName) throws ReflectiveOperationException {
-            if (menu != null) menu.closeImmediately();
+            closeMenu();
             if ((boolean) isMenu.invoke(parent)) return;
             boolean wasLocked = locked.getBoolean(item);
             List<CardState> states = enterRecentsMenuMode(view, parent);
@@ -108,6 +120,7 @@ final class CoverRecents {
                 menu = new RecentsTaskMenu(view, parent, wasLocked,
                         () -> act(view, item, packageName, true, !wasLocked),
                         () -> act(view, item, packageName, false, false),
+                        editableTask(item, packageName) ? () -> openDisplaySettings(view, item, packageName) : null,
                         () -> {
                             restoreRecentsMenuMode(parent, states);
                             menu = null; anchor = null;
@@ -122,6 +135,12 @@ final class CoverRecents {
                 View v = (View) card;
                 states.add(new CardState(v, v.getVisibility(), v.getAlpha(), v.getTranslationZ(), v.getImportantForAccessibility()));
             }
+            // FlipHome skips UP/CANCEL in menu mode. End the press while its touch handler can
+            // still release the active thumbnail(s) with the stock spring and clear the pointer.
+            long now = SystemClock.uptimeMillis();
+            MotionEvent cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0);
+            try { parent.dispatchTouchEvent(cancel); }
+            finally { cancel.recycle(); }
             setMenu.invoke(parent, true);
             for (CardState state : states) {
                 state.view.animate().cancel();
@@ -161,7 +180,34 @@ final class CoverRecents {
             view.getContext().startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
                     .setData(Uri.parse("package:" + packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         }
-        private void dismiss() { if (menu != null) menu.dismiss(); }
+        private boolean editableTask(Object item, String pkg) {
+            if (taskUser == null || !CoverAppDisplayLink.editable(pkg)) return false;
+            // A split card or a work-profile task must not edit an unrelated app in this user's manager.
+            int currentUser = android.os.Process.myUid() / 100000;
+            boolean matched = false;
+            try {
+                for (Field key : keys) {
+                    Object taskKey = key.get(item); if (taskKey == null) continue;
+                    ComponentName app = (ComponentName) component.invoke(taskKey);
+                    if (app == null) continue;
+                    if (taskUser.getInt(taskKey) != currentUser || !pkg.equals(app.getPackageName())) return false;
+                    matched = true;
+                }
+            } catch (ReflectiveOperationException | RuntimeException unavailable) { return false; }
+            return matched;
+        }
+        private void openDisplaySettings(View view, Object item, String pkg) {
+            try {
+                if (!enabled() || !view.isAttachedToWindow() || view.getDisplay() == null
+                        || getTask.invoke(view) != item || !editableTask(item, pkg)) return;
+                ActivityOptions options = ActivityOptions.makeBasic();
+                options.setLaunchDisplayId(view.getDisplay().getDisplayId());
+                view.getContext().startActivity(CoverAppDisplayLink.open(pkg), options.toBundle());
+            } catch (ReflectiveOperationException | RuntimeException error) {
+                NativeModule.warning("Could not open cover app display settings", error);
+            }
+        }
+        private void closeMenu() { if (menu != null) menu.closeImmediately(); }
         private void restoreRecentsMenuMode(View parent, List<CardState> states) {
             try { setMenu.invoke(parent, false); }
             catch (ReflectiveOperationException error) { NativeModule.warning("Could not leave native task menu mode", error); }

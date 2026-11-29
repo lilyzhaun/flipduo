@@ -3,6 +3,8 @@
 // https://github.com/parallelcc/MixFlipMod — original author: parallelcc.
 package com.flipduo.module;
 
+import java.util.function.Predicate;
+
 /** Direct Java port of calculateRecentsMenuPositions and the three upstream position helpers.
  * Coordinates and pivots deliberately retain the upstream truncation and clamping order. */
 final class RecentsMenuGeometry {
@@ -54,6 +56,32 @@ final class RecentsMenuGeometry {
                     Math.max(a.minMargin, Math.min(p.y, maxY)), p.pivotX, p.pivotY);
         }
         return positions;
+    }
+
+    /** Place the additional FlipDuo action beside the two stock actions, without shifting either one. */
+    static Position displayAction(Anchor a, Position[] stock, Predicate<Position> cameraSafe) {
+        int step = a.itemSize + a.minMargin;
+        int maxX = a.screenWidth - a.itemSize - a.minMargin, maxY = a.screenHeight - a.itemSize - a.minMargin;
+        if (a.itemSize <= 0 || maxX < a.minMargin || maxY < a.minMargin) return null;
+        Position first = stock[0], last = stock[1];
+        int[] xs = {last.x, first.x, last.x - step, last.x + step, a.minMargin, maxX};
+        int[] ys = {Math.max(first.y, last.y) + step, Math.min(first.y, last.y) - step, last.y, first.y, a.minMargin, maxY};
+        Position closest = null;
+        long bestDistance = Long.MAX_VALUE;
+        for (int x : xs) for (int y : ys) {
+            if (x < a.minMargin || x > maxX || y < a.minMargin || y > maxY) continue;
+            if (overlaps(x, y, first, step) || overlaps(x, y, last, step)) continue;
+            long dx = x - last.x, dy = y - last.y;
+            long distance = dx * dx + dy * dy;
+            if (distance >= bestDistance) continue;
+            Position candidate = a.centered(x, y);
+            if (cameraSafe.test(candidate)) { closest = candidate; bestDistance = distance; }
+        }
+        return closest;
+    }
+
+    private static boolean overlaps(int x, int y, Position p, int spacing) {
+        return Math.abs(x - p.x) < spacing && Math.abs(y - p.y) < spacing;
     }
     private RecentsMenuGeometry() { }
 }

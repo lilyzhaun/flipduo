@@ -100,18 +100,15 @@ public final class NativeModule extends XposedModule {
                 || "com.miui.screenshot".equals(param.getPackageName()) || SogouImeCutout.PACKAGE.equals(param.getPackageName()))) {
             try {
                 preferences = getRemotePreferences(DockConfig.GROUP); currentConfig = DockConfig.read(preferences);
+                String host = param.getPackageName();
                 applyPreferences = () -> {
+                    DockConfig previous = currentConfig;
                     currentConfig = DockConfig.read(preferences);
-                    if ("com.miui.fliphome".equals(param.getPackageName())) { CoverRecents.refresh(); NativeDesktopColumnsHook.refreshAll(); StockAppSearchHook.refreshAll(); }
-                    if (SogouImeCutout.PACKAGE.equals(param.getPackageName())) SogouImeCutout.refresh();
-                    else if ("com.android.systemui".equals(param.getPackageName())) { CoverStatusPolicy.refresh(); CoverCameraShortcutPolicy.refresh(); BlurFillSource.refresh(); FocusEventBridge.refresh(); ControlCenterLandscape.refresh(); reportSystemUiFallback(); }
-                    else for (ViewGroup root : new ArrayList<>(sessions.keySet())) {
-                        try {
-                            WindowSession s = session(root); s.control.setEnabled(currentConfig.enabled);
-                            if (currentConfig.enabled) { mount(root); configureNativeColumn(root); }
-                            else restoreRoot(root, s);
-                            reportFlipHome(root);
-                        } catch (Exception error) { warning("Layout preferences could not be applied", error); }
+                    switch (host) {
+                        case "com.miui.fliphome" -> applyFlipHomePreferences(previous, currentConfig);
+                        case "com.android.systemui" -> applySystemUiPreferences(previous, currentConfig);
+                        case SogouImeCutout.PACKAGE -> { if (previous.enabled != currentConfig.enabled) SogouImeCutout.refresh(); }
+                        // Screenshot reads the latest snapshot at capture time.
                     }
                 };
                 preferenceListener = (prefs, key) -> { main.removeCallbacks(applyPreferences); main.post(applyPreferences); };
@@ -404,6 +401,45 @@ public final class NativeModule extends XposedModule {
 
     private static void startSystemUi(String id, BooleanSupplier start) {
         HostCapabilities.start(id, start, error -> warning("SystemUI startup failed: " + id, error));
+    }
+
+    private void applyFlipHomePreferences(DockConfig before, DockConfig after) {
+        boolean master = before.enabled != after.enabled;
+        CoverRecents.refresh(before, after);
+        if (master || before.desktopColumns != after.desktopColumns) NativeDesktopColumnsHook.refreshAll();
+        if (before.desktopSearchEnabled() != after.desktopSearchEnabled()) StockAppSearchHook.refreshAll();
+
+        int update = DockConfigDelta.windowUpdate(before, after);
+        for (ViewGroup root : new ArrayList<>(sessions.keySet())) {
+            try {
+                WindowSession s = session(root);
+                if (update == DockConfigDelta.WINDOW_SCENE) {
+                    s.control.setEnabled(after.enabled);
+                    if (after.enabled) { mount(root); configureNativeColumn(root); }
+                    else if (master) restoreRoot(root, s);
+                } else if (update == DockConfigDelta.WINDOW_CAMERA && s.cameraView != null) {
+                    s.cameraView.configure(s.rotation, after);
+                }
+                reportFlipHome(root); // A revision still gets its receipt when no window work is needed.
+            } catch (Exception error) { warning("Layout preferences could not be applied", error); }
+        }
+    }
+
+    private static void applySystemUiPreferences(DockConfig before, DockConfig after) {
+        boolean master = before.enabled != after.enabled;
+        boolean landscape = before.landscapeCompat != after.landscapeCompat;
+        boolean status = master || landscape || before.hideStatus != after.hideStatus || before.statusBarHeight != after.statusBarHeight;
+        if (master || before.hideCoverCamera != after.hideCoverCamera) CoverCameraShortcutPolicy.refresh();
+        if (master || before.background != after.background) BlurFillSource.refresh();
+        if (master || landscape || before.eventIsland != after.eventIsland) FocusEventBridge.refresh();
+        if (status || before.fixControlCenterRotation != after.fixControlCenterRotation) ControlCenterLandscape.refresh();
+        if (status) CoverStatusPolicy.refresh(); // Includes notification insets, clock, and the receipt.
+        else {
+            if (before.notificationFullscreen != after.notificationFullscreen || before.coverNotificationLongPress != after.coverNotificationLongPress)
+                CoverNotificationLayout.refresh();
+            CoverStatusPolicy.report();
+        }
+        reportSystemUiFallback();
     }
 
     private void mount(ViewGroup root) throws Exception {

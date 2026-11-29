@@ -9,6 +9,7 @@ import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
+import android.view.DisplayCutout;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
@@ -28,22 +29,34 @@ final class RecentsTaskMenu {
     private ViewTreeObserver observer;
     private final View.OnAttachStateChangeListener attachment = new View.OnAttachStateChangeListener() {
         @Override public void onViewAttachedToWindow(View view) { }
-        @Override public void onViewDetachedFromWindow(View view) { dismiss(); }
+        @Override public void onViewDetachedFromWindow(View view) { closeImmediately(); }
     };
     private final ViewTreeObserver.OnGlobalLayoutListener layout = this::validate;
 
-    RecentsTaskMenu(View taskView, View stackView, boolean locked, Runnable lock, Runnable details, Runnable restore) {
+    RecentsTaskMenu(View taskView, View stackView, boolean locked, Runnable lock, Runnable details, Runnable displaySettings, Runnable restore) {
         this.taskView = taskView; rootView = taskView.getRootView(); this.restore = restore;
         animations = NativeModule.config().animations;
         Context context = taskView.getContext();
         content = new FrameLayout(context); content.setClickable(true); content.setBackgroundColor(Color.TRANSPARENT);
         content.setOnClickListener(view -> dismiss());
         int size = dp(56), margin = dp(8);
-        RecentsMenuGeometry.Position[] positions = RecentsMenuGeometry.calculate(anchor(stackView, size, margin));
+        RecentsMenuGeometry.Anchor anchor = anchor(stackView, size, margin);
+        RecentsMenuGeometry.Position[] positions = RecentsMenuGeometry.calculate(anchor);
         addItem(positions[0], size, locked ? "ic_task_unlock" : "ic_task_lock",
                 locked ? android.R.drawable.ic_menu_revert : android.R.drawable.ic_lock_idle_lock,
                 locked ? "解锁" : "锁定", lock);
         addItem(positions[1], size, "ic_task_setting", android.R.drawable.ic_menu_info_details, "应用信息", details);
+        if (displaySettings != null) {
+            DisplayCutout cutout = rootView.getDisplay() == null ? null : rootView.getDisplay().getCutout();
+            int[] origin = new int[2]; rootView.getLocationOnScreen(origin);
+            var holes = cutout == null ? java.util.Collections.<Rect>emptyList() : cutout.getBoundingRects();
+            var place = RecentsMenuGeometry.displayAction(anchor, positions, candidate -> {
+                int x = origin[0] + candidate.x(), y = origin[1] + candidate.y();
+                for (Rect hole : holes) if (hole.intersects(x, y, x + size, y + size)) return false;
+                return true;
+            });
+            if (place != null) addItem(place, size, null, android.R.drawable.ic_menu_crop, "此外屏应用的显示设置", displaySettings);
+        }
         popup = new PopupWindow(context);
         popup.setContentView(content);
         popup.setWidth(ViewGroup.LayoutParams.MATCH_PARENT); popup.setHeight(ViewGroup.LayoutParams.MATCH_PARENT);
@@ -68,6 +81,7 @@ final class RecentsTaskMenu {
     }
     private int dp(int value) { return (int) (value * taskView.getResources().getDisplayMetrics().density + .5f); }
     private int drawableId(String name, int fallback) {
+        if (name == null) return fallback;
         Context context = taskView.getContext();
         int id = context.getResources().getIdentifier(name, "drawable", context.getPackageName());
         return id == 0 ? fallback : id;
@@ -99,16 +113,16 @@ final class RecentsTaskMenu {
     }
     boolean isShowing() { return popup.isShowing(); }
     private void validate() {
-        if (!taskView.isAttachedToWindow() || !taskView.isShown() || !rootView.isShown()) dismiss();
+        if (!taskView.isAttachedToWindow() || !taskView.isShown() || !rootView.isShown()) closeImmediately();
     }
     void dismiss() {
         if (dismissing || finished) return;
         dismissing = true;
         int[] remaining = {content.getChildCount()};
-        if (remaining[0] == 0) { closeImmediately(); return; }
+        if (!animations || remaining[0] == 0) { closeImmediately(); return; }
         for (int i = 0; i < content.getChildCount(); i++) {
             View item = content.getChildAt(i); item.animate().cancel();
-            item.animate().alpha(0f).scaleX(.6f).scaleY(.6f).setDuration(animations ? 125L : 0L)
+            item.animate().alpha(0f).scaleX(.6f).scaleY(.6f).setDuration(125L)
                     .withEndAction(() -> { if (--remaining[0] == 0) closeImmediately(); }).start();
         }
     }

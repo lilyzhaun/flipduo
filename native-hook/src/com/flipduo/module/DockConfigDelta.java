@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeSet;
 
 /**
@@ -24,6 +25,16 @@ final class DockConfigDelta {
     /** Draw-only inputs of the header and buttons. */
     static final int REDRAW = 4;
     static final int FULL = LAYOUT | ACTIONS | REDRAW;
+
+    static final int WINDOW_CAMERA = 1, WINDOW_SCENE = 2;
+    private static final Set<String> OUTSIDE_WINDOW = Set.of("revision", "recentsStyle", "recentsCardLongPress", "desktopColumns",
+            "showDesktopSearch", "desktopDoubleTapLock", "framedScreenshots", "coverInputMethod", "coverInputMethodUser",
+            "hideStatus", "statusBarHeight", "hideCoverCamera", "unrestrictCoverApps", "notificationFullscreen",
+            "coverNotificationLongPress", "hideCoverBottomGuard", "fixControlCenterRotation");
+    private static final Set<String> CAMERA_STYLE = Set.of("cameraTimerColor", "cameraProgressColor", "cameraChargeColor",
+            "cameraTimerBreathColor", "cameraNotificationColor", "cameraMainStroke", "cameraLowerStroke", "cameraDebugRings",
+            "cameraMainRing", "cameraLowerRing", "cameraSecondRing", "cameraNotifications", "cameraBreathing",
+            "cameraChargeTarget", "cameraChargeTargetPercent", "cameraChargeArrival");
 
     private static final Field[] FIELDS;
     private static final Map<String, Integer> CATEGORY = new HashMap<>();
@@ -56,6 +67,18 @@ final class DockConfigDelta {
     }
 
     private DockConfigDelta() {}
+
+    /** Only for preference delivery. Geometry (including camera calibration) and unknown fields take the full path. */
+    static int windowUpdate(DockConfig before, DockConfig after) {
+        int update = 0;
+        for (Field field : FIELDS) {
+            String name = field.getName();
+            if (OUTSIDE_WINDOW.contains(name) || Objects.equals(value(field, before), value(field, after))) continue;
+            if (!CAMERA_STYLE.contains(name)) return WINDOW_SCENE;
+            update = WINDOW_CAMERA;
+        }
+        return update;
+    }
 
     /** FULL for the first application. The same instance means no change: configs are never mutated once published. */
     static int between(DockConfig previous, DockConfig next) {

@@ -42,7 +42,7 @@ internal const val COVER_APP_DISPLAY_TITLE = "外屏应用显示"
 private data class FullscreenApp(val packageName: String, val label: String, val system: Boolean, val info: ApplicationInfo?)
 
 @Composable
-internal fun FullscreenAppsPage(store: ControlsStore, controls: Controls, back: () -> Unit) {
+internal fun FullscreenAppsPage(store: ControlsStore, controls: Controls, targetPackage: String? = null, back: () -> Unit) {
     val context = LocalContext.current
     val pm = context.packageManager
     var query by rememberSaveable { mutableStateOf("") }
@@ -62,11 +62,15 @@ internal fun FullscreenAppsPage(store: ControlsStore, controls: Controls, back: 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { store.refreshSystemPolicy() }
     val configured = remember(controls.fullscreenApps, controls.followSystemScales) { controls.configuredDisplayApps }
     val selected by rememberUpdatedState(configured)
-    LaunchedEffect(refresh) {
+    LaunchedEffect(refresh, targetPackage) {
         loading = true; failed = false
         try {
             val selectedAtLoad = selected
             apps = withContext(Dispatchers.IO) {
+                if (targetPackage != null) {
+                    val info = pm.getApplicationInfo(targetPackage, PackageManager.ApplicationInfoFlags.of(0))
+                    return@withContext listOf(FullscreenApp(targetPackage, info.loadLabel(pm).toString(), false, info))
+                }
                 val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                 val infos = pm.queryIntentActivities(launcher, PackageManager.ResolveInfoFlags.of(0))
                     .map { it.activityInfo.applicationInfo }.distinctBy { it.packageName }
@@ -82,7 +86,8 @@ internal fun FullscreenAppsPage(store: ControlsStore, controls: Controls, back: 
                 entries.sortedWith(compareByDescending<FullscreenApp> { it.packageName in selectedAtLoad }
                     .thenComparator { a, b -> collator.compare(a.label, b.label) }.thenBy { it.packageName })
             }
-        } catch (_: SecurityException) { failed = true }
+        } catch (_: PackageManager.NameNotFoundException) { apps = emptyList() }
+        catch (_: SecurityException) { failed = true }
         finally { loading = false }
     }
     // Sorting is stable while toggling; a row never jumps under the next tap.
@@ -97,12 +102,12 @@ internal fun FullscreenAppsPage(store: ControlsStore, controls: Controls, back: 
     PageFrame(COVER_APP_DISPLAY_TITLE, onBack = back, itemSpacing = 12.dp, actions = {
         ManagerActionButton(text = "刷新", compact = true, onClick = { refresh++; store.retrySync(); store.refreshSystemPolicy() })
     }) {
-        item(key = "search") {
+        if (targetPackage == null) item(key = "search") {
             TextField(value = query, onValueChange = { query = it }, label = "搜索应用名称或包名",
                 useLabelAsPlaceholder = true, singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("fullscreen_search"))
         }
-        item(key = "filters") {
+        if (targetPackage == null) item(key = "filters") {
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 AppFilter("全部", !selectedOnly) { selectedOnly = false }
@@ -123,7 +128,7 @@ internal fun FullscreenAppsPage(store: ControlsStore, controls: Controls, back: 
             Text(message, color = uiColors().secondary, fontSize = 13.sp, lineHeight = 19.sp,
                 modifier = Modifier.padding(horizontal = 8.dp))
         }
-        item(key = "fullscreen_common") {
+        if (targetPackage == null) item(key = "fullscreen_common") {
             Card(Modifier.fillMaxWidth().managerDisclosure(), insideMargin = PaddingValues(0.dp)) {
                 ArrowPreference(title = "通用设置", summary = if (commonOptions) "收起按钮设置与撤销" else "全屏按钮显隐 · 撤销修改",
                     onClick = { commonOptions = !commonOptions })
@@ -142,10 +147,10 @@ internal fun FullscreenAppsPage(store: ControlsStore, controls: Controls, back: 
                 }
             }
             failed -> item(key = "error") {
-                Text("无法读取应用列表，请点击右上角刷新。", modifier = Modifier.padding(16.dp))
+                Text(if (targetPackage != null) "无法读取此应用，请点击刷新重试。" else "无法读取应用列表，请点击右上角刷新。", modifier = Modifier.padding(16.dp))
             }
             visible.isEmpty() -> item(key = "empty") {
-                Text(if (query.isNotBlank()) "没有匹配的应用" else if (selectedOnly) "还没有设置的应用" else "没有可显示的应用",
+                Text(if (targetPackage != null) "此应用已卸载或对当前用户不可见。" else if (query.isNotBlank()) "没有匹配的应用" else if (selectedOnly) "还没有设置的应用" else "没有可显示的应用",
                     color = uiColors().secondary, modifier = Modifier.padding(16.dp))
             }
             else -> items(visible, key = { it.packageName }, contentType = { "app" }) { app ->
@@ -155,9 +160,10 @@ internal fun FullscreenAppsPage(store: ControlsStore, controls: Controls, back: 
                 val modes = listOf("跟随系统", "保留挖孔全屏", "真全屏")
                 val defaultScale = if (enabled) CutoutAppConfig.defaultScale(trueFullscreen) else CutoutAppConfig.SYSTEM_SCALE
                 val percent = (if (enabled) controls.fullscreenScales else controls.followSystemScales)[app.packageName] ?: defaultScale
-                val expanded = expandedPackage == app.packageName
+                val expanded = targetPackage != null || expandedPackage == app.packageName
                 Card(Modifier.fillMaxWidth().managerDisclosure(), insideMargin = PaddingValues(0.dp)) {
-                    ArrowPreference(title = app.label,
+                    if (targetPackage != null) BasicComponent(title = app.label, startAction = { FullscreenAppIcon(app, pm) })
+                    else ArrowPreference(title = app.label,
                         summary = (if (app.info == null) "未安装或无桌面入口 · " else "") + modes[mode] +
                             (if (app.packageName in configured) " · ${percent}%" else ""),
                         startAction = { FullscreenAppIcon(app, pm) },

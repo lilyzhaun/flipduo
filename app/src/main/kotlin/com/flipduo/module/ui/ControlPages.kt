@@ -602,7 +602,7 @@ internal fun SettingsPage(store: ControlsStore, c: Controls, appearance: () -> U
                 selectedIndex = recentsStyles.indexOf(c.recentsStyle),
                 onSelectedIndexChange = { index -> store.update { it.copy(recentsStyle = recentsStyles[index]) } })
             SwitchPreference(title = "最近任务卡片长按功能", checked = c.recentsCardLongPress,
-                summary = "纵向显示任务锁定和应用信息菜单，横向打开应用信息。与导航键长按动作无关。",
+                summary = "纵向可锁定任务、查看应用信息或调整该应用的外屏显示；横向仍直接打开应用信息。",
                 onCheckedChange = { value -> store.update { it.copy(recentsCardLongPress = value) } })
             Text("更改后退出并重新进入最近任务生效；跟随系统会恢复原生样式，不修改系统默认设置。", modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
                 color = uiColors().secondary, fontSize = 12.sp, lineHeight = 18.sp)
