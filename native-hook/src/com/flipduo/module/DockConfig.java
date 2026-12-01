@@ -28,6 +28,8 @@ public final class DockConfig {
     public CoverBackground background = CoverBackground.BLACK;
     public boolean recentsCrop = true;
     public boolean symmetricCorners = false;
+    public static final String LANDSCAPE_CORNERS = "landscape_corners";
+    public boolean landscapeCorners = true;
     public NavigationLongPress backLongPress = NavigationLongPress.NONE, homeLongPress = NavigationLongPress.NONE;
     public NavigationLongPress recentsLongPress = NavigationLongPress.MINI_WINDOW;
     public String backLongPressApp = "", homeLongPressApp = "", recentsLongPressApp = "";
@@ -64,6 +66,8 @@ public final class DockConfig {
     public HeaderTapAction trioTap = HeaderTapAction.WIFI, clockTap = HeaderTapAction.CLOCK;
 
     boolean desktopSearchEnabled() { return enabled && showDesktopSearch; }
+
+    boolean appCorners(int rotation) { return systemCorners && (!CoverRotation.landscape(rotation) || landscapeCorners); }
 
     boolean hidesCoverCameraShortcut() { return enabled && hideCoverCamera; }
 
@@ -119,6 +123,7 @@ public final class DockConfig {
         c.trioBatteryWeight = bound(prefs.getInt("trio_battery_weight", 100), 70, 130);
         c.animationMs = bound(prefs.getInt("animation_ms", 200), 120, 280);
         c.systemCorners = prefs.contains("system_corners") ? prefs.getBoolean("system_corners", true) : prefs.getInt("corner_radius", 32) != 0;
+        c.landscapeCorners = prefs.getBoolean(LANDSCAPE_CORNERS, true);
         c.positions = DockLayout.decode(prefs.getString("positions", "")).encode();
         c.revision = prefs.getInt("revision", 0);
         c.statusBarHeight = bound(prefs.getInt("status_bar_height", 64), 48, 114);

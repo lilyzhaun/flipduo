@@ -19,7 +19,7 @@ final class CoverInputMethodHook {
     // MixFlipMod 6b02e8c hooks only the predicates at the framework default priority (50).
     private static final int IDENTITY_PRIORITY = 10000;
     private final Field switcherService, currentUser;
-    private final Method settingsForUser, enabledMethods;
+    private final Method settingsForUser, enabledMethods, selectedMethod;
     private final Class<?> imfLock;
     private final SharedPreferences preferences;
     private final SharedPreferences.OnSharedPreferenceChangeListener listener;
@@ -35,7 +35,12 @@ final class CoverInputMethodHook {
         currentUser = service.getDeclaredField("mCurrentImeUserId");
         switcherService.setAccessible(true); currentUser.setAccessible(true);
         settingsForUser = loader.loadClass(PREFIX + "InputMethodSettingsRepository").getDeclaredMethod("get", int.class);
-        enabledMethods = loader.loadClass(PREFIX + "InputMethodSettings").getDeclaredMethod("getEnabledInputMethodList");
+        Class<?> settingsClass = loader.loadClass(PREFIX + "InputMethodSettings");
+        enabledMethods = settingsClass.getDeclaredMethod("getEnabledInputMethodList");
+        Method selected = null;
+        try { selected = settingsClass.getDeclaredMethod("getSelectedInputMethod"); selected.setAccessible(true); }
+        catch (NoSuchMethodException unavailable) { NativeModule.warning("Follow-inner IME unavailable; fixed choices retained", unavailable); }
+        selectedMethod = selected;
         settingsForUser.setAccessible(true); enabledMethods.setAccessible(true);
         Method switcherId = switcher.getDeclaredMethod("getSogouMethodIdLocked");
         Method switcherMatch = switcher.getDeclaredMethod("isSogouMethodLocked", String.class);
@@ -89,7 +94,7 @@ final class CoverInputMethodHook {
         preferences.registerOnSharedPreferenceChangeListener(listener);
         choice = CoverInputMethodConfig.read(preferences);
         ready = true; // Partial installation remains inert if a required hook/deoptimization fails.
-        NativeModule.info("Cover IME v149 installed: coherent selectable identity priority=10000; unselected or withdrawn choices delegate; native transitions retained");
+        NativeModule.info("Cover IME selection ready; native binding and secure input retained");
     }
 
     @SuppressWarnings("unchecked")
@@ -101,7 +106,12 @@ final class CoverInputMethodHook {
             if (!config.appliesTo(user)) return null;
             Object settings = settingsForUser.invoke(null, user);
             if (settings == null) return null; // Repository may not yet have the switching/unlocking user's state.
-            return config.resolve(user, (List<InputMethodInfo>) enabledMethods.invoke(settings));
+            String desired = config.id;
+            if (CoverInputMethodConfig.FOLLOW_INNER.equals(desired)) {
+                if (selectedMethod == null) return null;
+                desired = (String) selectedMethod.invoke(settings);
+            }
+            return config.resolve(user, (List<InputMethodInfo>) enabledMethods.invoke(settings), desired);
         }
     }
 }

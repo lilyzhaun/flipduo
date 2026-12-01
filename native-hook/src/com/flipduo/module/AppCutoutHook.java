@@ -18,6 +18,7 @@ import android.view.WindowManager;
 import io.github.libxposed.api.XposedInterface;
 import java.lang.reflect.*;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -26,6 +27,9 @@ final class AppCutoutHook {
     private static final String FULL_SCREEN = "miui.supportFlipFullScreen";
     private static final String WATCH_OVERLAY = "miui.supportFlipWatchOverlayGroupView";
     private volatile CutoutAppConfig.Snapshot policy = CutoutAppConfig.Snapshot.EMPTY;
+    // Ordered only on the settings paths. Window callbacks read the immutable snapshot without locking.
+    private int displayBoot = -1;
+    private long displayTime = -1;
     private Method removeSourceAt;
     private DisplayCutout noCutout;
     private RustGalleryLayout galleryLayout;
@@ -240,13 +244,37 @@ final class AppCutoutHook {
                 + " available=" + (galleryLayout != null));
     }
 
-    private void readPreference() {
-        CutoutAppConfig.Snapshot snapshot = CutoutAppConfig.snapshot(preferences);
+    private synchronized void readPreference() {
+        Map<String, ?> values = preferences.getAll();
+        CutoutAppConfig.Snapshot snapshot = CutoutAppConfig.snapshot(values);
+        int boot = values.get(CutoutAppConfig.SYNC_BOOT) instanceof Integer n ? n : -1;
+        long time = values.get(CutoutAppConfig.SYNC_TIME) instanceof Long n ? n : -1;
+        if (olderDisplay(boot, time)) {
+            // An older remote group cannot undo a display replay. Gallery still belongs to this group.
+            policy = policy.withGallery(snapshot.rustGalleryLayout());
+        } else {
+            displayBoot = boot; displayTime = time;
+            publish(snapshot);
+        }
+    }
+
+    synchronized boolean applyDisplay(CutoutAppConfig.Snapshot snapshot, int boot, long time) {
+        if (olderDisplay(boot, time)) return snapshot.withGallery(policy.rustGalleryLayout()).equals(policy);
+        displayBoot = boot; displayTime = time;
+        publish(snapshot.withGallery(policy.rustGalleryLayout()));
+        return true;
+    }
+
+    private boolean olderDisplay(int boot, long time) {
+        return boot < displayBoot || boot == displayBoot && time < displayTime;
+    }
+
+    private void publish(CutoutAppConfig.Snapshot snapshot) {
+        if (snapshot.equals(policy)) return;
         policy = snapshot;
         reportedPackages.clear();
         reportedConfigurations.clear();
-        NativeModule.info("AppCutout selected=" + snapshot.apps() + " trueFullscreen=" + snapshot.trueFullscreenApps()
-                + " scales=" + snapshot.scales() + "; reopen changed apps to refresh their windows");
+        NativeModule.info("AppCutout display settings received; reopen changed apps to refresh their windows");
     }
 
     private Configuration displayConfiguration(Object container) throws ReflectiveOperationException {

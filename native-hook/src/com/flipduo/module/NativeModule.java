@@ -76,6 +76,7 @@ public final class NativeModule extends XposedModule {
         NativeLog.writer = (message, error) -> log(error == null ? Log.INFO : Log.WARN, TAG, message, error);
         try { appCutoutHook = AppCutoutHook.install(this, param.getClassLoader()); }
         catch (Throwable error) { warning("AppCutout unavailable; app window policy remains inactive", error); }
+        if (appCutoutHook != null) AppDisplaySync.registerAfterStartup(main, appCutoutHook);
         try { innerRecentsSnapshotHook = new InnerRecentsSnapshotHook(this, param.getClassLoader()); }
         catch (ReflectiveOperationException error) { warning("Inner recents snapshot compatibility unavailable; original snapshots retained", error); }
         try { coverAppCompatHook = new CoverAppCompatHook(this, param.getClassLoader()); }
@@ -179,7 +180,12 @@ public final class NativeModule extends XposedModule {
             } catch (Throwable error) { log(Log.ERROR, TAG, "Cannot install SystemUI state hook", error); }
             return;
         }
-        if (!param.isFirstPackage() || !"com.miui.fliphome".equals(param.getPackageName())) return;
+        if (!param.isFirstPackage()) return;
+        if (!"com.miui.fliphome".equals(param.getPackageName())) {
+            try { CoverImeClient.installIfChosen(this, param.getPackageName()); }
+            catch (ReflectiveOperationException | RuntimeException | LinkageError error) { warning("Cover keyboard layout unavailable; retaining native input", error); }
+            return;
+        }
         CoverRecents.install(this, param.getClassLoader());
         try { new NativeDesktopColumnsHook(this, param.getClassLoader()); }
         catch (ReflectiveOperationException | RuntimeException error) { warning("Native desktop column adjustment unavailable; stock layout retained", error); }
@@ -997,8 +1003,9 @@ public final class NativeModule extends XposedModule {
         // Mirror readiness never owns scene/window lifetime. Keep an existing source through gestures and the exit tail.
         boolean mirrorAllowed = currentConfig.enabled && blurFill && unlocked && columnVisible
                 && root.isShown() && !dock.coverFillOccluded();
-        int firstRadius = session.geometry.appTop(rotation >= 2, currentConfig.systemCorners, currentConfig.symmetricCorners);
-        int lastRadius = session.geometry.appBottom(rotation >= 2, currentConfig.systemCorners, currentConfig.symmetricCorners);
+        boolean rounded = currentConfig.appCorners(rotation);
+        int firstRadius = session.geometry.appTop(rotation >= 2, rounded, currentConfig.symmetricCorners);
+        int lastRadius = session.geometry.appBottom(rotation >= 2, rounded, currentConfig.symmetricCorners);
         if (session.blurFill != null) session.blurFill.sync(mirrorAllowed, liveSource, rotation, firstRadius, lastRadius);
         session.columnFade.liveFill(blurFill); // Mode, not readiness: missing frames must not reveal the old black painter.
         if (session.blurFill != null) session.blurFill.alpha(session.columnFade.opacity());
@@ -1022,11 +1029,12 @@ public final class NativeModule extends XposedModule {
         }
         // This is the existing, trusted Xiaomi watch window, NOT a new application overlay.
         // The entry/exit contour uses this same window extent; only a finished exit restores native geometry.
-        int extension = Math.max(session.geometry.appExtension(fill && currentConfig.systemCorners, currentConfig.symmetricCorners),
-                cameraExtent ? Math.max(0, NativeCameraGeometry.windowInset(currentConfig) - DockSpec.SEAM_BLEED) : 0);
         if (columnVisible || cameraExtent) {
-            changed |= configureParams(nativeParams, rotation, extension);
-            changed |= configureRotationParams(nativeParams, extension, currentConfig.landscapeCompat);
+            int cameraExtension = cameraExtent ? Math.max(0, NativeCameraGeometry.windowInset(currentConfig) - DockSpec.SEAM_BLEED) : 0;
+            int portraitExtension = Math.max(cameraExtension, session.geometry.appExtension(fill && currentConfig.appCorners(0), currentConfig.symmetricCorners));
+            int landscapeExtension = Math.max(cameraExtension, session.geometry.appExtension(fill && currentConfig.appCorners(1), currentConfig.symmetricCorners));
+            changed |= configureParams(nativeParams, rotation, CoverRotation.landscape(rotation) ? landscapeExtension : portraitExtension);
+            changed |= configureRotationParams(nativeParams, portraitExtension, landscapeExtension, currentConfig.landscapeCompat);
             session.extended = true;
         } else {
             // OEM resource height is 657px here, while our shared control canvas is 664px.
@@ -1040,10 +1048,10 @@ public final class NativeModule extends XposedModule {
         // Expanding a SystemUI component must not replace the independent black column or its app-edge corners.
         Drawable background = session.background;
         if (columnVisible || cameraExtent) {
-            if (session.column == null || session.columnRotation != rotation || session.columnCorners != currentConfig.systemCorners
+            if (session.column == null || session.columnRotation != rotation || session.columnCorners != rounded
                     || session.columnSymmetric != currentConfig.symmetricCorners) {
-                session.column = new DockAppearance().column(rotation == 2, session.geometry, currentConfig.systemCorners, currentConfig.symmetricCorners);
-                session.columnRotation = rotation; session.columnCorners = currentConfig.systemCorners;
+                session.column = new DockAppearance().column(rotation == 2, session.geometry, rounded, currentConfig.symmetricCorners);
+                session.columnRotation = rotation; session.columnCorners = rounded;
                 session.columnSymmetric = currentConfig.symmetricCorners;
             }
             session.columnFade.bind(session.column, session.background,
@@ -1098,7 +1106,7 @@ public final class NativeModule extends XposedModule {
         if (cornerHandoff != null) cornerHandoff.sourceFrame(root, nativeAppReady);
         if (cornerHandoff != null && !cornerHandoff.inFlight(root)) {
             // A retained transition column is presentation, not proof that the next foreground app is ordinary.
-            cornerHandoff.prepare(root, rotation, session.geometry, currentConfig.recentsCrop && currentConfig.systemCorners,
+            cornerHandoff.prepare(root, rotation, session.geometry, currentConfig.recentsCrop && rounded,
                     currentConfig.symmetricCorners, nativeAppReady && (currentConfig.recentsCrop || blurFill));
         }
         return changed;
@@ -1200,14 +1208,16 @@ public final class NativeModule extends XposedModule {
         return changed;
     }
 
-    static boolean configureRotationParams(WindowManager.LayoutParams params, int extension, boolean landscape) throws ReflectiveOperationException {
+    static boolean configureRotationParams(WindowManager.LayoutParams params, int portraitExtension, int landscapeExtension,
+                                          boolean landscapeCompat) throws ReflectiveOperationException {
         WindowManager.LayoutParams[] values = independentRotationParams(params);
         if (values == null) return false;
         boolean changed = false;
         for (int i = 0; i < Math.min(4, values.length); i++) {
             WindowManager.LayoutParams value = values[i];
             if (value == null) continue;
-            if (landscape || i == 0 || i == 2) changed |= configureParams(value, i, extension);
+            boolean horizontal = CoverRotation.landscape(i);
+            if (!horizontal || landscapeCompat) changed |= configureParams(value, i, horizontal ? landscapeExtension : portraitExtension);
         }
         return changed;
     }

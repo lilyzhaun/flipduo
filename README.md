@@ -4,7 +4,7 @@
 
 FlipDuo is an LSPosed module and companion settings app for the cover screens of Xiaomi MIX Flip devices.
 
-This repository contains the public production source and build files for **0.7.21 (189)**. The app's existing interface text is preserved in its original language.
+This repository contains the public production source and build files for **0.7.30 (198)**. The app's existing interface text is preserved in its original language.
 
 ## Features
 
@@ -17,7 +17,8 @@ This repository contains the public production source and build files for **0.7.
 - Adjust an app's cover-screen content size from 70% to 110% while keeping its system window layout. The default is 100%; fullscreen scaling is saved separately.
 - Optional full-width notifications, native long-press menus in the unlocked cover notification shade, and framed cover-screen screenshots.
 - Native cover Control Center actions and camera-safe landscape panels. An independent option corrects card placement after rotating back to portrait.
-- Named local appearance presets and per-user selection of an enabled cover-screen keyboard.
+- Named local appearance presets and an option to keep app-side rounding in portrait only.
+- Keep the inner-screen keyboard when folding or choose a cover keyboard per user. Optional per-keyboard camera clearance and scale controls accommodate both portrait orientations.
 - Selectable quick restart for Screenshot, Sogou Input Method for Xiaomi, FlipHome, and System UI, using root access only after confirmation.
 - Repository access and a choice of Lanzou Cloud or the latest GitHub Release from the About page.
 
@@ -45,7 +46,7 @@ Framed screenshots support the verified Screenshot 1.6.3.44 and 1.6.3.47 pipelin
 
 Quick-restart result reporting uses a file-reading API available at the app's minimum Android API level (35). The status screen distinguishes a host that failed to load, is reloading, or still needs a reload after an update.
 
-WeType-specific adaptation is not included. Existing saved WeType choices are preserved but delegated to the system or other modules after the updated framework policy loads. Updating the APK alone does not replace hooks already loaded in host processes or revoke existing framework scopes.
+Under **Cover keyboard** (外屏输入法), enable adaptation for each keyboard you want to use and grant its LSPosed scope. The sliders control full-width and side layouts separately. WeType uses its own layout when recognized, with the general adapter as a fallback. Layout discovery was checked against WeType 4.0.1 and 4.0.2; 4.0.2 still needs on-device visual and touch verification. When upgrading from 0.7.21, restart the phone once for the new framework policy. With the policy from 0.7.26 or later already loaded, restarting the affected keyboard process is sufficient for this adapter update.
 
 Running the module requires a compatible rooted device and an LSPosed implementation supporting libxposed API 101 or newer. The companion app uses libxposed service API 102, with capability checks for features that require newer framework support.
 
@@ -95,14 +96,14 @@ The public source distribution does not include private signing material, test s
 
 ## Source releases
 
-For **0.7.21 (189)**, use the [complete source tag, `v0.7.21`](https://github.com/lilyzhaun/flipduo/tree/v0.7.21). See the [changelog](CHANGELOG.md#0721) for changes since 0.7.19 and the [release](https://github.com/lilyzhaun/flipduo/releases/tag/v0.7.21) for the signed APK.
+For **0.7.30 (198)**, use the [complete source tag, `v0.7.30`](https://github.com/lilyzhaun/flipduo/tree/v0.7.30). See the [changelog](CHANGELOG.md#0730) for changes since 0.7.21 and the [release](https://github.com/lilyzhaun/flipduo/releases/tag/v0.7.30) for the signed APK.
 
 For the older 0.7.9 (177) APK, use [`v0.7.9-full`](https://github.com/lilyzhaun/flipduo/releases/tag/v0.7.9-full). The earlier `v0.7.9` tag contains only the notification fix on top of 0.7.4.
 
 Update in place to retain app settings. For ADB installation, explicitly use the non-incremental path:
 
 ```sh
-adb install --no-incremental -r flipduo-0.7.21.apk
+adb install --no-incremental -r flipduo-0.7.30.apk
 ```
 
 The public build configuration omits private instrumentation-test dependencies and local SDK paths. It contains the production sources needed to build this version, rather than a byte-for-byte reproduction of a publisher-signed APK.

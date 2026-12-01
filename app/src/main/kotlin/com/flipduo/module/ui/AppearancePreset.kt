@@ -33,7 +33,7 @@ internal object AppearancePreset {
     )
     private val BOOLS = mapOf<String, (Controls) -> Boolean>(
         "showTrio" to { it.showTrio }, "trioBatteryNumber" to { it.trioBatteryNumber }, "showClock" to { it.showClock },
-        "systemCorners" to { it.systemCorners }, "symmetricCorners" to { it.symmetricCorners },
+        "systemCorners" to { it.systemCorners }, "symmetricCorners" to { it.symmetricCorners }, "landscapeCorners" to { it.landscapeCorners },
     )
 
     /** Field names a preset can carry (for tests and the page's explanation). */
@@ -81,6 +81,7 @@ internal object AppearancePreset {
             showTrio = b("showTrio", current.showTrio), trioBatteryNumber = b("trioBatteryNumber", current.trioBatteryNumber),
             showClock = b("showClock", current.showClock),
             systemCorners = b("systemCorners", current.systemCorners), symmetricCorners = b("symmetricCorners", current.symmetricCorners),
+            landscapeCorners = b("landscapeCorners", current.landscapeCorners),
         )
     }
 }

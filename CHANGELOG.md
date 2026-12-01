@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.30
+
+Changes since 0.7.21:
+
+- Keep using the inner-screen keyboard when folding the phone. You can also keep Xiaomi's default behavior or select a specific enabled keyboard for the cover screen.
+- Turn on camera clearance for individual third-party keyboards. In portrait with the cameras at the top, the keyboard tries to fit full-width below them; if it does not fit, or if the cameras are at the bottom, it uses the space beside them. The two orientations have separate scale controls. The keyboard remembers a working full-width scale between openings and waits for rotation to settle before adjusting it.
+- WeType uses its own keyboard layout when FlipDuo recognizes the installed version's layout code. An update or downgrade triggers a new lookup, so a renamed class alone no longer disables the adapter. If the layout cannot be recognized, WeType uses the general keyboard adaptation. Its saved keyboard height is preserved.
+- Turn off landscape app-side rounding without disabling portrait rounding.
+- Per-app cover display modes and content sizes can be reapplied after updating FlipDuo. **Refresh** resends saved settings if needed.
+
+Keyboard adaptation is off by default. Enable it and grant the LSPosed scope for each keyboard you want to adapt. When updating from 0.7.21, restart the phone once to load the new framework policy. If the policy from 0.7.26 or later is already loaded, only the affected keyboard process needs to restart for the adapter update. WeType 4.0.1 and 4.0.2 layout discovery was checked against their DEX files; visual layout and key hit targets in 4.0.2 have not been verified on a device.
+
 ## 0.7.21
 
 Changes since 0.7.19:

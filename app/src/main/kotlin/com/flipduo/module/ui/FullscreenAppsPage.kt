@@ -58,8 +58,10 @@ internal fun FullscreenAppsPage(store: ControlsStore, controls: Controls, target
     val connection by store.connection.collectAsState()
     val deliveredRevision by store.deliveredRevision.collectAsState()
     val syncFailed by store.syncFailed.collectAsState()
+    val received by store.receivedDisplay.collectAsState()
+    val display = remember(controls.fullscreenApps, controls.trueFullscreenApps, controls.fullscreenScales, controls.followSystemScales) { controls.displayValues() }
     val delivered = connection.connected && deliveredRevision == controls.revision
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { store.refreshSystemPolicy() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { store.refreshAppDisplay() }
     val configured = remember(controls.fullscreenApps, controls.followSystemScales) { controls.configuredDisplayApps }
     val selected by rememberUpdatedState(configured)
     LaunchedEffect(refresh, targetPackage) {
@@ -100,7 +102,7 @@ internal fun FullscreenAppsPage(store: ControlsStore, controls: Controls, target
         }
     }
     PageFrame(COVER_APP_DISPLAY_TITLE, onBack = back, itemSpacing = 12.dp, actions = {
-        ManagerActionButton(text = "刷新", compact = true, onClick = { refresh++; store.retrySync(); store.refreshSystemPolicy() })
+        ManagerActionButton(text = "刷新", compact = true, onClick = { refresh++; store.refreshAppDisplay(force = true) })
     }) {
         if (targetPackage == null) item(key = "search") {
             TextField(value = query, onValueChange = { query = it }, label = "搜索应用名称或包名",
@@ -120,9 +122,7 @@ internal fun FullscreenAppsPage(store: ControlsStore, controls: Controls, target
                 !connection.connected -> "设置仅保存在本机，连接 LSPosed 后自动同步。"
                 syncFailed -> "设置仅保存在本机，请点击刷新重试同步。"
                 !delivered -> "正在同步设置…"
-                policy.scalingReady && (policy.loadedVersion ?: 0L) < CutoutAppConfig.SYSTEM_SCALE_POLICY_VERSION ->
-                    "当前系统策略支持全屏模式。要使用“跟随系统”的内容大小，请先重启手机加载新版模块。"
-                policy.checked -> policy.summary
+                policy.checked -> policy.displayMessage(received == display)
                 else -> "正在核对系统策略…"
             }
             Text(message, color = uiColors().secondary, fontSize = 13.sp, lineHeight = 19.sp,

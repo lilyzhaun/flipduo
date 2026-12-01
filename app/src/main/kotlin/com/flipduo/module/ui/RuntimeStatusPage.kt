@@ -30,6 +30,7 @@ internal fun RuntimeStatusPage(store: ControlsStore, c: Controls, back: () -> Un
     val connection by store.connection.collectAsState()
     val targets by store.targets.collectAsState()
     val policy by store.systemPolicy.collectAsState()
+    val receivedDisplay by store.receivedDisplay.collectAsState()
     val save by store.saveStatus.collectAsState()
     val hosts = remember(epoch, targets, c.revision) { runtimeHosts(store, c, targets).toList() }
     val colors = uiColors()
@@ -59,7 +60,7 @@ internal fun RuntimeStatusPage(store: ControlsStore, c: Controls, back: () -> Un
         } }
         item { SmallTitle("系统框架") }
         item { Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-            BasicComponent(title = "${COVER_APP_DISPLAY_TITLE}策略", summary = policy.summary)
+            BasicComponent(title = "${COVER_APP_DISPLAY_TITLE}策略", summary = policy.displayMessage(receivedDisplay == c.displayValues()))
         } }
         item { Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
             ManagerActionButton(text = "刷新", onClick = store::refreshRuntime, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp))
