@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.flipduo.module.ui
 
-import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import androidx.compose.foundation.Image
@@ -28,6 +27,7 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.flipduo.module.CutoutAppConfig
+import com.flipduo.module.NavigationLongPress
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -47,7 +47,7 @@ internal fun FullscreenAppsPage(store: ControlsStore, controls: Controls, target
     val pm = context.packageManager
     var query by rememberSaveable { mutableStateOf("") }
     var selectedOnly by rememberSaveable { mutableStateOf(false) }
-    var showSystem by rememberSaveable { mutableStateOf(false) }
+    var showSystem by rememberSaveable { mutableStateOf(true) }
     var expandedPackage by rememberSaveable { mutableStateOf<String?>(null) }
     var commonOptions by rememberSaveable { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
@@ -69,37 +69,40 @@ internal fun FullscreenAppsPage(store: ControlsStore, controls: Controls, target
         try {
             val selectedAtLoad = selected
             apps = withContext(Dispatchers.IO) {
-                if (targetPackage != null) {
-                    val info = pm.getApplicationInfo(targetPackage, PackageManager.ApplicationInfoFlags.of(0))
-                    return@withContext listOf(FullscreenApp(targetPackage, info.loadLabel(pm).toString(), false, info))
-                }
-                val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                val infos = pm.queryIntentActivities(launcher, PackageManager.ResolveInfoFlags.of(0))
-                    .map { it.activityInfo.applicationInfo }.distinctBy { it.packageName }
-                    .filter { it.packageName != context.packageName }
-                val entries = infos.map { info ->
+                val flags = PackageManager.ApplicationInfoFlags.of(0)
+                val infos = if (targetPackage == null) {
+                    pm.getInstalledApplications(flags)
+                } else listOf(pm.getApplicationInfo(targetPackage, flags))
+                val collator = Collator.getInstance()
+                infos.map { info ->
                     FullscreenApp(info.packageName, info.loadLabel(pm).toString(),
                         info.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0, info)
-                }.toMutableList()
-                // Keep stale selections removable even after an application was uninstalled.
-                val known = entries.mapTo(HashSet()) { it.packageName }
-                (selectedAtLoad - known).forEach { pkg -> entries.add(FullscreenApp(pkg, pkg, false, null)) }
-                val collator = Collator.getInstance()
-                entries.sortedWith(compareByDescending<FullscreenApp> { it.packageName in selectedAtLoad }
+                }.sortedWith(compareByDescending<FullscreenApp> { it.packageName in selectedAtLoad }
                     .thenComparator { a, b -> collator.compare(a.label, b.label) }.thenBy { it.packageName })
             }
         } catch (_: PackageManager.NameNotFoundException) { apps = emptyList() }
-        catch (_: SecurityException) { failed = true }
+        catch (_: SecurityException) { apps = emptyList(); failed = true }
         finally { loading = false }
     }
     // Sorting is stable while toggling; a row never jumps under the next tap.
-    val visible = remember(apps, query, showSystem, selectedOnly, configured) {
+    val known = remember(apps) { apps.mapTo(HashSet()) { it.packageName } }
+    val unlisted = remember(known, configured) {
+        (configured - known).sorted().map { FullscreenApp(it, it, false, null) }
+    }
+    val visible = remember(apps, unlisted, query, showSystem, selectedOnly, configured, targetPackage) {
+        if (targetPackage != null) return@remember apps
         val text = query.trim()
-        apps.filter { app ->
+        val matches = (unlisted + apps).filter { app ->
             (showSystem || !app.system || app.packageName in configured) &&
                 (!selectedOnly || app.packageName in configured) &&
                 (app.label.contains(text, ignoreCase = true) || app.packageName.contains(text, ignoreCase = true))
         }
+        // Some firmware hides packages from the list. Typing an exact package opens the same editor;
+        // nothing is saved until the user changes a setting. A filtered installed app stays filtered.
+        if (!selectedOnly && text !in known && text !in configured &&
+            (text == "android" || NavigationLongPress.appPackage(text).isNotEmpty())) {
+            matches + FullscreenApp(text, text, false, null)
+        } else matches
     }
     PageFrame(COVER_APP_DISPLAY_TITLE, onBack = back, itemSpacing = 12.dp, actions = {
         ManagerActionButton(text = "刷新", compact = true, onClick = { refresh++; store.refreshAppDisplay(force = true) })
@@ -138,6 +141,9 @@ internal fun FullscreenAppsPage(store: ControlsStore, controls: Controls, target
             }
         }
         if (commonOptions) item(key = "undo") { UndoGroupCard(store, SettingsGroup.FULLSCREEN) }
+        if (failed) item(key = "error") {
+            Text(if (targetPackage != null) "无法读取此应用，请点击刷新重试。" else "无法读取应用列表，可输入完整包名设置，或点击右上角刷新。", modifier = Modifier.padding(16.dp))
+        }
         when {
             loading -> item(key = "loading") {
                 Row(Modifier.fillMaxWidth().padding(24.dp), horizontalArrangement = Arrangement.Center,
@@ -146,11 +152,8 @@ internal fun FullscreenAppsPage(store: ControlsStore, controls: Controls, target
                     Spacer(Modifier.width(12.dp)); Text("正在读取应用")
                 }
             }
-            failed -> item(key = "error") {
-                Text(if (targetPackage != null) "无法读取此应用，请点击刷新重试。" else "无法读取应用列表，请点击右上角刷新。", modifier = Modifier.padding(16.dp))
-            }
-            visible.isEmpty() -> item(key = "empty") {
-                Text(if (targetPackage != null) "此应用已卸载或对当前用户不可见。" else if (query.isNotBlank()) "没有匹配的应用" else if (selectedOnly) "还没有设置的应用" else "没有可显示的应用",
+            visible.isEmpty() && !failed -> item(key = "empty") {
+                Text(if (targetPackage != null) "此应用已卸载或对当前用户不可见。" else if (selectedOnly) "没有匹配的已设置应用" else if (query.isNotBlank()) "没有匹配的应用，可输入完整包名设置" else "没有可显示的应用",
                     color = uiColors().secondary, modifier = Modifier.padding(16.dp))
             }
             else -> items(visible, key = { it.packageName }, contentType = { "app" }) { app ->
@@ -164,7 +167,7 @@ internal fun FullscreenAppsPage(store: ControlsStore, controls: Controls, target
                 Card(Modifier.fillMaxWidth().managerDisclosure(), insideMargin = PaddingValues(0.dp)) {
                     if (targetPackage != null) BasicComponent(title = app.label, startAction = { FullscreenAppIcon(app, pm) })
                     else ArrowPreference(title = app.label,
-                        summary = (if (app.info == null) "未安装或无桌面入口 · " else "") + modes[mode] +
+                        summary = (if (app.info == null) "未列出 · 按包名设置" else app.packageName) + " · " + modes[mode] +
                             (if (app.packageName in configured) " · ${percent}%" else ""),
                         startAction = { FullscreenAppIcon(app, pm) },
                         onClick = { expandedPackage = if (expanded) null else app.packageName })

@@ -253,6 +253,7 @@ final class NativeDock extends ViewGroup {
         boolean executed = switch (action) {
             case MINI_WINDOW -> requestMiniWindow();
             case SETTINGS -> openSettings();
+            case RECENTS -> openRecents();
             case LAUNCH_APP, CAMERA, ASSISTANT, SYSTEM_SETTINGS -> openLongPressApp(action, config.longPressApp(action(index, menu)));
             default -> requestTool(action.tool, buttons[index]);
         };
@@ -679,10 +680,17 @@ final class NativeDock extends ViewGroup {
                 break;
             default: if (menu) setTools(false);
         }
+        if (action == DockSpec.Action.RECENTS) { openRecents(); return; }
         Display display = getDisplay();
         if (display == null) return;
-        if (action == DockSpec.Action.RECENTS) NativeNavigation.recents(getContext(), display.getDisplayId());
-        else NativeNavigation.key(getContext(), display.getDisplayId(), action == DockSpec.Action.BACK ? KeyEvent.KEYCODE_BACK : KeyEvent.KEYCODE_HOME);
+        NativeNavigation.key(getContext(), display.getDisplayId(), action == DockSpec.Action.BACK ? KeyEvent.KEYCODE_BACK : KeyEvent.KEYCODE_HOME);
+    }
+
+    private boolean openRecents() {
+        Display display = getDisplay();
+        if (display == null) return false;
+        NativeNavigation.recents(getContext(), display.getDisplayId());
+        return true;
     }
 
     private boolean openSettings() {

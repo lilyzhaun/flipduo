@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <permission android:name="com.flipduo.module.permission.SYNC_APP_DISPLAY" android:protectionLevel="signature" />
     <uses-permission android:name="com.flipduo.module.permission.SYNC_APP_DISPLAY" />
+    <!-- The cover display editor lists installed packages, including those without launcher activities. -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />

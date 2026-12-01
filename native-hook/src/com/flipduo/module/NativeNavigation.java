@@ -1,13 +1,11 @@
 package com.flipduo.module;
 
+import android.app.ActivityManager;
+import android.app.KeyguardManager;
 import android.content.Context;
-import android.content.Intent;
-import android.app.ActivityOptions;
 import android.hardware.display.DisplayManager;
 import android.os.*;
-import android.util.*;
 import android.view.*;
-import android.widget.Toast;
 import java.lang.reflect.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -17,13 +15,22 @@ final class NativeNavigation {
     private static final ExecutorService ACTIONS = Executors.newSingleThreadExecutor();
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final AtomicBoolean RECENTS_RUNNING = new AtomicBoolean();
+    static LandscapeOverview overview;
     static void recents(Context context, int displayId) {
-        if (!RECENTS_RUNNING.compareAndSet(false, true)) return;
         Context app = context.getApplicationContext();
+        if (Looper.myLooper() != Looper.getMainLooper()) { MAIN.post(() -> recents(app, displayId)); return; }
+        if (RECENTS_RUNNING.get() || overview != null && overview.pending()) return;
+        try {
+            Display display = checkCover(app, displayId);
+            if (CoverRotation.landscape(display.getRotation())) {
+                checkOverviewAllowed(app);
+                if (overview != null) { overview.open(app, displayId); return; }
+            }
+        } catch (ReflectiveOperationException | RuntimeException error) { failed(app, error); return; }
+        RECENTS_RUNNING.set(true);
         ACTIONS.execute(() -> {
             try {
-                checkCover(app, displayId);
-                Display display = app.getSystemService(DisplayManager.class).getDisplay(displayId);
+                Display display = checkCover(app, displayId);
                 int rotation = display.getRotation();
                 float x = CoverRotation.recentsX(rotation), startY = CoverRotation.recentsY(rotation);
                 Class<?> input = Class.forName("android.hardware.input.InputManagerGlobal");
@@ -33,19 +40,19 @@ final class NativeNavigation {
                 MAIN.post(() -> Choreographer.getInstance().postFrameCallback(new Choreographer.FrameCallback() {
                     final PathInterpolator ease = new PathInterpolator(.32f, .72f, 0, 1);
                     long start, down;
-                     float y = startY;
+                    float y = startY;
                     boolean touching;
                     @Override public void doFrame(long frameTimeNanos) {
                         try {
-                             checkCover(app, displayId);
-                             if (display.getRotation() != rotation) throw new IllegalStateException("Display rotated during recents gesture");
+                            checkCover(app, displayId);
+                            if (display.getRotation() != rotation) throw new IllegalStateException("Display rotated during recents gesture");
                             if (start == 0) {
                                 start = frameTimeNanos; down = SystemClock.uptimeMillis();
                                 motion(manager, inject, target, displayId, down, MotionEvent.ACTION_DOWN, x, y);
                                 touching = true;
                             }
                             float progress = Math.min(1, (frameTimeNanos - start) / 280_000_000f);
-                             y = startY - 510 * ease.getInterpolation(progress);
+                            y = startY - 510 * ease.getInterpolation(progress);
                             motion(manager, inject, target, displayId, down, MotionEvent.ACTION_MOVE, x, y);
                             if (progress < 1) Choreographer.getInstance().postFrameCallback(this);
                             else {
@@ -64,6 +71,13 @@ final class NativeNavigation {
         });
     }
 
+    static void checkOverviewAllowed(Context app) {
+        DockConfig config = NativeModule.config();
+        if (!config.enabled || !config.landscapeCompat || app.getSystemService(KeyguardManager.class).isKeyguardLocked()
+                || app.getSystemService(ActivityManager.class).getLockTaskModeState() != ActivityManager.LOCK_TASK_MODE_NONE)
+            throw new IllegalStateException("Landscape overview is disabled or the cover is locked");
+    }
+
     private static void motion(Object manager, Method inject, Method target, int display, long down, int action, float x, float y) throws Exception {
         MotionEvent event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0);
         event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
@@ -73,16 +87,17 @@ final class NativeNavigation {
         } finally { event.recycle(); }
     }
 
-    private static void checkCover(Context app, int displayId) {
+    static Display checkCover(Context app, int displayId) {
         Display display = app.getSystemService(DisplayManager.class).getDisplay(displayId);
         if (display == null) throw new IllegalStateException("Cover display is unavailable");
-        DisplayMetrics dm = new DisplayMetrics(); display.getRealMetrics(dm);
-        if (display.getState() != Display.STATE_ON || !CutoutAppConfig.isCoverDisplay(dm.widthPixels, dm.heightPixels)
+        Display.Mode panel = display.getMode();
+        if (display.getState() != Display.STATE_ON || !CutoutAppConfig.isCoverDisplay(panel.getPhysicalWidth(), panel.getPhysicalHeight())
                 || CoverRotation.landscape(display.getRotation()) && !NativeModule.config().landscapeCompat)
             throw new IllegalStateException("Cover is no longer active");
+        return display;
     }
 
-    private static void failed(Context context, Exception error) {
+    static void failed(Context context, Exception error) {
         NativeLog.warning("Navigation was not executed", error);
         MAIN.post(() -> android.widget.Toast.makeText(context, "操作未执行，请查看模块日志", android.widget.Toast.LENGTH_SHORT).show());
     }

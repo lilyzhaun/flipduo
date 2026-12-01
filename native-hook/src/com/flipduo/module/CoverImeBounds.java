@@ -10,6 +10,7 @@ import android.view.Display;
 import android.view.DisplayCutout;
 import android.view.Gravity;
 import android.view.Surface;
+import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.WindowMetrics;
@@ -80,11 +81,23 @@ record CoverImeBounds(int width, int height, int left, int top, int right, int b
                 .setInsetsIgnoringVisibility(camera, Insets.NONE).build();
     }
 
-    static final class Reader {
+    // WindowMetrics can still describe a compatibility canvas on first show. Accept a measured
+    // window (including WRAP_CONTENT) only when its sides match the panel or the actual cutout.
+    static CoverImeBounds fromAttachedWindow(int w, int h, Rect displayFrame, Rect windowFrame,
+                                             DisplayCutout cutout, Insets bars) {
+        if (cutout == null || displayFrame.left != 0 || displayFrame.top != 0 || displayFrame.right != w
+                || displayFrame.bottom != h || windowFrame.isEmpty() || !displayFrame.contains(windowFrame)) return null;
+        int left = windowFrame.left == bars.left ? 0 : windowFrame.left;
+        int right = windowFrame.right == w - bars.right ? w : windowFrame.right;
+        return from(w, h, new Rect(left, 0, right, h), cutout.getBoundingRects(), bars);
+    }
+
+    static final class Reader implements CoverImeClient.Geometry {
         private final Method screenType;
         private Method displayInfo;
         private Object manager;
         private Field rawCutout, rawRotation, rawWidth, rawHeight;
+        private Method lastInsetsState, displayFrame, displayCutout;
 
         Reader() throws ReflectiveOperationException {
             screenType = Configuration.class.getMethod("getScreenType");
@@ -100,13 +113,21 @@ record CoverImeBounds(int width, int height, int left, int top, int right, int b
             } catch (ReflectiveOperationException unavailable) {
                 NativeModule.warning("IME raw cutout unavailable; using window and display insets", unavailable);
             }
+            try {
+                Class<?> state = Class.forName("android.view.InsetsState");
+                displayFrame = state.getMethod("getDisplayFrame");
+                displayCutout = state.getMethod("getDisplayCutout");
+                lastInsetsState = Class.forName("android.view.InsetsController").getMethod("getLastDispatchedState");
+            } catch (ReflectiveOperationException unavailable) {
+                NativeModule.warning("IME attached-window geometry unavailable; using display metrics", unavailable);
+            }
         }
 
-        CoverImeBounds read(InputMethodService ime) throws ReflectiveOperationException {
-            return read(ime, ime.getResources().getConfiguration(), null, -1);
+        @Override public CoverImeBounds read(InputMethodService ime) throws ReflectiveOperationException {
+            return readIncoming(ime, ime.getResources().getConfiguration(), null, -1);
         }
 
-        CoverImeBounds read(InputMethodService ime, Configuration config, Rect configBounds, int expectedRotation) throws ReflectiveOperationException {
+        @Override public CoverImeBounds readIncoming(InputMethodService ime, Configuration config, Rect configBounds, int expectedRotation) throws ReflectiveOperationException {
             if (config == null || (int) screenType.invoke(config) != 1 || config.orientation != Configuration.ORIENTATION_PORTRAIT
                     || config.keyboard != Configuration.KEYBOARD_NOKEYS && config.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO) return null;
             Display display = ime.getDisplay();
@@ -121,7 +142,6 @@ record CoverImeBounds(int width, int height, int left, int top, int right, int b
             WindowManager wm = ime.getSystemService(WindowManager.class);
             WindowMetrics window = wm == null ? null : wm.getCurrentWindowMetrics();
             Rect frame = configBounds != null ? configBounds : (window == null ? null : window.getBounds());
-            if (frame == null) return null;
             Insets bars = window == null ? Insets.NONE : window.getWindowInsets().getInsetsIgnoringVisibility(WindowInsets.Type.systemBars());
             Point real = new Point(); display.getRealSize(real);
             DisplayCutout cutout = real.x == w && real.y == h ? display.getCutout() : null;
@@ -132,7 +152,35 @@ record CoverImeBounds(int width, int height, int left, int top, int right, int b
                 if (info != null && rawRotation.getInt(info) == rotation && rawWidth.getInt(info) == w && rawHeight.getInt(info) == h)
                     cutout = (DisplayCutout) rawCutout.get(info);
             }
-            return cutout == null ? null : from(w, h, frame, cutout.getBoundingRects(), bars);
+            CoverImeBounds bounds = cutout == null || frame == null ? null : from(w, h, frame, cutout.getBoundingRects(), bars);
+            // An incoming token configuration may precede rotation/unfold: never pair it with an old decor.
+            if (bounds != null || configBounds != null) return bounds;
+            View decor = ime.getWindow().getWindow().getDecorView();
+            if (!decor.isAttachedToWindow() || !decor.isLaidOut()
+                    || decor.getDisplay().getDisplayId() != display.getDisplayId()) return null;
+            WindowInsets root = decor.getRootWindowInsets();
+            if (root == null) return null;
+            int[] xy = new int[2];
+            decor.getLocationOnScreen(xy);
+            Rect measured = new Rect(xy[0], xy[1], xy[0] + decor.getWidth(), xy[1] + decor.getHeight());
+            Rect physical = new Rect(0, 0, w, h);
+            Insets panelBars = physical.equals(frame) ? bars : root.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars());
+            bounds = fromAttachedWindow(w, h, physical, measured, cutout, panelBars);
+            if (bounds != null || lastInsetsState == null) return bounds;
+
+            // A narrow IME may receive no public cutout; the last dispatched state still has its display frame.
+            Object controller = decor.getWindowInsetsController();
+            if (!lastInsetsState.getDeclaringClass().isInstance(controller)) return null;
+            try {
+                Object state = lastInsetsState.invoke(controller);
+                if (state == null) return null;
+                Rect panel = (Rect) displayFrame.invoke(state);
+                return fromAttachedWindow(w, h, panel, measured, (DisplayCutout) displayCutout.invoke(state), panelBars);
+            } catch (ReflectiveOperationException unavailable) {
+                lastInsetsState = null;
+                NativeModule.warning("Cannot read IME attached-window geometry; retaining display metrics", unavailable);
+                return null;
+            }
         }
     }
 }

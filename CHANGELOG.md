@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.33
+
+Changes since 0.7.30:
+
+- **Cover app display** lists installed system and user apps for the current user, including packages without a launcher icon. Apps with the same name show their package names and keep separate scale settings. You can also enter an exact package name if an app is missing from the list.
+- With landscape adaptation enabled, the recents button opens the cover launcher's own task view from either landscape orientation, including from games. The launcher controls the card layout, orientation and background blur; selecting a card returns to the app in its own orientation.
+- Long-press actions follow the displayed task card and stay clear of the landscape control strip. Buttons no longer overlap at the screen edge, and rotating the display closes the old menu.
+- Fix the cover keyboard opening with the wrong layout until the phone is rotated. WeType now updates its keys as soon as its input view is ready.
+
+When upgrading from 0.7.30, reload FlipHome for recents and restart any keyboard using cover adaptation for the first-open fix. These changes do not require a phone restart. The recents paths were checked against all three target ROMs; the two HyperOS 3 targets have not been device-tested for these changes.
+
 ## 0.7.30
 
 Changes since 0.7.21:
