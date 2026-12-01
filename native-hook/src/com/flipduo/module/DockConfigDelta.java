@@ -57,7 +57,7 @@ final class DockConfigDelta {
         for (String name : new String[]{"enabled", "hideFullscreenButtons", "haptics", "animations", "animationMs", "revision",
                 "hideStatus", "systemCorners", "statusBarHeight", "notificationFullscreen", "coverNotificationLongPress",
                 "hideCoverBottomGuard", "framedScreenshots", "landscapeCompat", "fixControlCenterRotation", "background",
-                "recentsCrop", "symmetricCorners", "hideCoverCamera", "unrestrictCoverApps", "recentsCardLongPress",
+                "recentsCrop", "symmetricCorners", "landscapeCorners", "hideCoverCamera", "unrestrictCoverApps", "recentsCardLongPress",
                 "recentsStyle", "cameraSecondRing", "cameraMainRing", "cameraLowerRing", "cameraNotifications",
                 "cameraBreathing", "cameraDebugRings", "cameraMainStroke", "cameraLowerStroke", "cameraMainX", "cameraMainY",
                 "cameraLowerX", "cameraLowerY", "cameraMainRadius", "cameraLowerRadius", "cameraTimerColor",

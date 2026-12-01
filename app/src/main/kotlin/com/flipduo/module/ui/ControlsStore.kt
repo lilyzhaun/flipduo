@@ -2,6 +2,11 @@ package com.flipduo.module.ui
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Process
+import android.os.SystemClock
+import android.os.UserHandle
+import android.provider.Settings
+import com.flipduo.module.AppDisplaySync
 import com.flipduo.module.DockConfig
 import com.flipduo.module.CameraColors
 import com.flipduo.module.CoverBackground
@@ -94,6 +99,10 @@ internal data class Controls(
     val rustGalleryLayout: Boolean = false,
     val fixControlCenterRotation: Boolean = false,
     val coverNotificationLongPress: Boolean = false,
+    val landscapeCorners: Boolean = true,
+    val coverImeFitServices: Set<String> = emptySet(),
+    val coverImeWideScale: Int = CoverInputMethodConfig.DEFAULT_WIDE_SCALE,
+    val coverImeSideScale: Int = CoverInputMethodConfig.DEFAULT_SIDE_SCALE,
 )
 
 internal val Controls.configuredDisplayApps: Set<String> get() = fullscreenApps + followSystemScales.keys
@@ -105,6 +114,7 @@ internal fun Controls.withContentScale(pkg: String, percent: Int): Controls {
 }
 
 private fun encodeScales(scales: Map<String, Int>) = scales.toSortedMap().entries.joinToString(";") { "${it.key}=${CutoutAppConfig.clampScale(it.value)}" }
+internal fun Controls.displayValues() = AppDisplaySync.Values(fullscreenApps, trueFullscreenApps, encodeScales(fullscreenScales), encodeScales(followSystemScales))
 internal enum class NavigationKey(val id: String, val title: String) {
     BACK("back", "返回键"), HOME("home", "桌面键"), RECENTS("recents", "最近任务键")
 }
@@ -134,7 +144,21 @@ internal fun Controls.withLongPressApp(key: NavigationKey, target: String): Cont
 }
 internal data class Connection(val connected: Boolean = false, val framework: String = "等待 LSPosed", val message: String = "设置保存在本机；连接框架后同步")
 internal data class SystemPolicyStatus(val checked: Boolean = false, val scalingReady: Boolean = false,
-    val loadedVersion: Long? = null, val summary: String = "正在核对系统策略")
+    val loadedVersion: Long? = null, val summary: String = "正在核对系统策略", val targetState: HookedTarget.State? = null) {
+    fun displayMessage(received: Boolean): String {
+        val version = loadedVersion ?: 0L
+        return when {
+            targetState == HookedTarget.State.FAILED || targetState == HookedTarget.State.RELOADING -> summary
+            received -> "系统策略已收到当前显示设置。请完全退出并重新打开对应应用。"
+            targetState != HookedTarget.State.STALE && !scalingReady -> summary
+            version < CutoutAppConfig.FULLSCREEN_POLICY_VERSION -> "设置已保存；当前系统策略不支持这些显示模式，需手动重启一次加载新版。"
+            version < CutoutAppConfig.SYSTEM_SCALE_POLICY_VERSION -> "当前策略支持全屏模式。要在“跟随系统”下调节内容大小，需手动重启一次加载新版。"
+            targetState == HookedTarget.State.STALE && version < CutoutAppConfig.DISPLAY_SYNC_VERSION -> "旧策略支持这些设置。请先刷新并重开目标应用；若仍无变化，需手动重启一次，让系统加载新版设置同步功能。"
+            version >= CutoutAppConfig.DISPLAY_SYNC_VERSION -> "显示设置已交给框架，尚未收到系统策略确认。可点击刷新重发，然后重开目标应用。"
+            else -> summary
+        }
+    }
+}
 
 /**
  * [writer] runs every settings commit (production: a one-thread IO view, see [shared]). Tests that check
@@ -158,6 +182,9 @@ internal class ControlsStore(context: Context, private val scope: CoroutineScope
     val screenshotScope = MutableStateFlow("授权系统截图，用于外屏带壳截图")
     val systemScope = MutableStateFlow("授权系统框架，用于$COVER_APP_DISPLAY_TITLE")
     val systemPolicy = MutableStateFlow(SystemPolicyStatus())
+    val receivedDisplay = MutableStateFlow<AppDisplaySync.Values?>(null)
+    @Volatile private var displayReplay = 0L
+    @Volatile private var pendingDisplayTime = -1L
     val runtimeEpoch = MutableStateFlow(0)
     val previewStatusEpoch = MutableStateFlow(0)
     /** Framework running targets, queried on bind, on a new host receipt and on manual refresh only. */
@@ -169,6 +196,7 @@ internal class ControlsStore(context: Context, private val scope: CoroutineScope
         if (key == "fliphome_time" || key == "systemui_time") refreshTargets()
     }
     private var targetQuery: Job? = null
+    private var policyQuery: Job? = null
     /** Set by the first real edit; a framework snapshot is adopted only before any edit and without local data. */
     private var edited = false
     private val pipeline = SettingsPipeline(state.value, local.contains("revision"), { it.revision }, { write(local, it) }, writer, ::onSave)
@@ -180,8 +208,11 @@ internal class ControlsStore(context: Context, private val scope: CoroutineScope
     init {
         runtime.registerOnSharedPreferenceChangeListener(runtimeListener)
         scope.launch { FlipDuoApplication.service.collect { service ->
+            receivedDisplay.value = null
+            pendingDisplayTime = -1L
+            pipeline.detach()
+            connection.value = Connection()
             if (service == null) {
-                pipeline.detach(); connection.value = Connection()
                 targets.value = RuntimeStatus.Targets.disconnected()
                 systemPolicy.value = SystemPolicyStatus(true, summary = "连接 LSPosed 后确认生效状态")
                 return@collect
@@ -190,18 +221,57 @@ internal class ControlsStore(context: Context, private val scope: CoroutineScope
                 val (prefs, grants, framework) = withContext(Dispatchers.IO) {
                     Triple(service.getRemotePreferences(DockConfig.GROUP), service.scope.toSet(), "${service.frameworkName} · API ${service.apiVersion}")
                 }
+                if (FlipDuoApplication.service.value !== service) return@collect
                 screenshotScope.value = if ("com.miui.screenshot" in grants) "截图作用域已授权" else "点击授权系统截图作用域"
                 systemScope.value = if ("system" in grants || "android" in grants) "系统框架已授权；首次加载需重启手机" else "点击授权系统框架作用域"
                 if (!edited && !local.contains("revision")) {
                     val adopted = withContext(Dispatchers.IO) { read(prefs) }
+                    if (FlipDuoApplication.service.value !== service) return@collect
                     if (!edited) { state.value = adopted; pipeline.submit(adopted) }
                 }
                 connection.value = Connection(true, framework, "正在同步设置…")
-                pipeline.attach { value -> write(prefs, value) }
+                attachWriter(context.applicationContext, service, prefs)
                 refreshSystemPolicy()
                 refreshTargets()
             } catch (_: Exception) { pipeline.detach(); connection.value = Connection(false, "框架连接异常", "本机设置已保留，可重新打开应用重试") }
         } }
+    }
+    private fun attachWriter(context: Context, service: XposedService, prefs: SharedPreferences) {
+        // This closure belongs to one framework binding; the pipeline serializes all its writes.
+        var last: AppDisplaySync.Values? = null
+        var lastReplay = -1L
+        val primaryUser = Process.myUserHandle() == UserHandle.getUserHandleForUid(Process.SYSTEM_UID)
+        pipeline.attach { value ->
+            val display = value.displayValues()
+            val replay = displayReplay
+            val boot = if (primaryUser) try {
+                Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
+            } catch (_: SecurityException) { -1 } else -1
+            val time = SystemClock.elapsedRealtimeNanos()
+            // Each complete group write carries its own order, even if only another setting changed.
+            write(prefs, value, boot, time)
+            if ((last != display || lastReplay != replay) && FlipDuoApplication.service.value === service) {
+                pendingDisplayTime = time
+                receivedDisplay.value = null
+                try {
+                    if (boot >= 0 && service.scope.any { it == "system" || it == "android" }) {
+                        AppDisplaySync.send(context, display, boot, time) { accepted ->
+                            if (accepted && pendingDisplayTime == time && FlipDuoApplication.service.value === service)
+                                receivedDisplay.value = display
+                        }
+                    }
+                } catch (_: RuntimeException) { /* No receipt: the display page can replay the same commit. */ }
+            }
+            last = display; lastReplay = replay
+        }
+    }
+
+    fun refreshAppDisplay(force: Boolean = false) {
+        refreshSystemPolicy()
+        if (connection.value.connected && (force || !pipeline.status.busy && receivedDisplay.value != state.value.displayValues())) {
+            displayReplay++
+            pipeline.replayRemote()
+        } else if (force && !connection.value.connected) retrySync()
     }
     /** Main thread. The value shows at once; local commit and framework delivery follow on the serial writer. */
     fun update(change: (Controls) -> Controls) {
@@ -272,10 +342,11 @@ internal class ControlsStore(context: Context, private val scope: CoroutineScope
             r.getString("${host}_caps", null))
     }
     fun refreshSystemPolicy() {
-        scope.launch {
+        policyQuery?.cancel()
+        policyQuery = scope.launch {
             val service = FlipDuoApplication.service.value
             if (service == null) { systemPolicy.value = SystemPolicyStatus(true, summary = "连接 LSPosed 后确认生效状态"); return@launch }
-            systemPolicy.value = try {
+            val result = try {
                 withContext(Dispatchers.IO) {
                     if (service.apiVersion < 102) SystemPolicyStatus(true, summary = "当前框架无法查询已加载的策略版本")
                     else {
@@ -283,12 +354,12 @@ internal class ControlsStore(context: Context, private val scope: CoroutineScope
                         when {
                             target == null -> SystemPolicyStatus(true, summary = "系统策略尚未加载；授权系统框架后重启生效")
                             target.state == HookedTarget.State.STALE -> SystemPolicyStatus(true,
-                                loadedVersion = target.loadedVersionCode,
-                                summary = "本次更新尚未加载。请重启手机，再应用新的选择与大小设置。")
+                                loadedVersion = target.loadedVersionCode, targetState = target.state,
+                                summary = "系统框架仍运行先前版本；依赖新版代码的功能需手动重启一次。")
                             target.state == HookedTarget.State.RELOADING -> SystemPolicyStatus(true,
-                                loadedVersion = target.loadedVersionCode, summary = "正在加载更新，完成后点击刷新确认。")
+                                loadedVersion = target.loadedVersionCode, targetState = target.state, summary = "正在加载更新，完成后点击刷新确认。")
                             target.state == HookedTarget.State.FAILED -> SystemPolicyStatus(true,
-                                loadedVersion = target.loadedVersionCode, summary = "更新加载未完成，请重启手机后重试。")
+                                loadedVersion = target.loadedVersionCode, targetState = target.state, summary = "更新加载未完成，请重启手机后重试。")
                             target.loadedVersionCode < CutoutAppConfig.FULLSCREEN_POLICY_VERSION -> SystemPolicyStatus(true,
                                 loadedVersion = target.loadedVersionCode, summary = "设置已保存。新的全屏模式需系统框架加载新版；重启手机后再重新打开应用。")
                             else -> SystemPolicyStatus(true, true, target.loadedVersionCode,
@@ -301,6 +372,7 @@ internal class ControlsStore(context: Context, private val scope: CoroutineScope
             } catch (_: UnsupportedOperationException) {
                 SystemPolicyStatus(true, summary = "当前框架无法查询已加载的策略版本")
             }
+            if (FlipDuoApplication.service.value === service) systemPolicy.value = result
         }
     }
     fun requestScreenshotScope() {
@@ -326,8 +398,8 @@ internal class ControlsStore(context: Context, private val scope: CoroutineScope
             override fun onScopeRequestFailed(message: String) { systemScope.value = "授权未完成：$message" }
         })
     }
-    private fun write(p: SharedPreferences, c: Controls) {
-        val okay = p.edit().putBoolean("enabled", c.enabled).putBoolean("hide_status", c.hideStatus)
+    private fun write(p: SharedPreferences, c: Controls, displayBoot: Int = -1, displayTime: Long = -1) {
+        val editor = p.edit().putBoolean("enabled", c.enabled).putBoolean("hide_status", c.hideStatus)
             .putBoolean("haptics", c.haptics).putBoolean("animations", c.animations)
             .putBoolean("show_clock", c.showClock).putBoolean("show_trio", c.showTrio)
             .putBoolean("hide_cover_camera", c.hideCoverCamera)
@@ -336,6 +408,10 @@ internal class ControlsStore(context: Context, private val scope: CoroutineScope
             .putBoolean(com.flipduo.module.BottomGuardRules.KEY, c.hideCoverBottomGuard)
             .putString(CoverInputMethodConfig.KEY, c.coverInputMethod)
             .putInt(CoverInputMethodConfig.USER_KEY, c.coverInputMethodUser)
+            .putStringSet(CoverInputMethodConfig.FIT_SERVICES_KEY, c.coverImeFitServices)
+            .putString(CoverInputMethodConfig.FIT_KEY, c.coverImeFitServices.firstOrNull().orEmpty())
+            .putInt(CoverInputMethodConfig.WIDE_SCALE_KEY, CoverInputMethodConfig.clampScale(c.coverImeWideScale))
+            .putInt(CoverInputMethodConfig.SIDE_SCALE_KEY, CoverInputMethodConfig.clampScale(c.coverImeSideScale))
             .putInt(com.flipduo.module.NativeDesktopColumns.KEY, c.desktopColumns)
             .putBoolean("show_desktop_search", c.showDesktopSearch)
             .putString("tap_trio", c.trioTap.name).putString("tap_clock", c.clockTap.name)
@@ -359,6 +435,7 @@ internal class ControlsStore(context: Context, private val scope: CoroutineScope
             .putInt("trio_battery_scale", c.trioBatteryScale).putInt("trio_battery_weight", c.trioBatteryWeight)
             .putBoolean("system_corners", c.systemCorners).putString("positions", c.positions)
             .putBoolean("symmetric_corners", c.symmetricCorners)
+            .putBoolean(DockConfig.LANDSCAPE_CORNERS, c.landscapeCorners)
             .putInt("status_bar_height", c.statusBarHeight).putBoolean("framed_screenshots", c.framedScreenshots)
             .putStringSet(CutoutAppConfig.KEY, c.fullscreenApps)
             .putStringSet(HideOuterApp.KEY, c.hideOuterApps)
@@ -392,8 +469,9 @@ internal class ControlsStore(context: Context, private val scope: CoroutineScope
             .putString("long_press_home_app", NavigationLongPress.appPackage(c.homeLongPressApp))
             .putString("long_press_recents_app", NavigationLongPress.appPackage(c.recentsLongPressApp))
             .putBoolean(InnerRecentsConfig.KEY, c.innerRecentsCompat)
-            .putString("order", c.order).putInt("revision", c.revision).commit()
-        check(okay)
+            .putString("order", c.order).putInt("revision", c.revision)
+        if (displayBoot >= 0) editor.putInt(CutoutAppConfig.SYNC_BOOT, displayBoot).putLong(CutoutAppConfig.SYNC_TIME, displayTime)
+        check(editor.commit())
     }
     private fun read(p: SharedPreferences) = Controls(
         p.getBoolean("enabled", true), p.getBoolean("hide_status", true), p.getBoolean("haptics", true),
@@ -474,6 +552,10 @@ internal class ControlsStore(context: Context, private val scope: CoroutineScope
         rustGalleryLayout = p.getBoolean(RustGalleryLayout.KEY, false),
         fixControlCenterRotation = p.getBoolean(DockConfig.CONTROL_CENTER_ROTATION_FIX, false),
         coverNotificationLongPress = p.getBoolean(DockConfig.COVER_NOTIFICATION_LONG_PRESS, false),
+        landscapeCorners = p.getBoolean(DockConfig.LANDSCAPE_CORNERS, true),
+        coverImeFitServices = CoverInputMethodConfig.readFitServices(p),
+        coverImeWideScale = CoverInputMethodConfig.clampScale(p.getInt(CoverInputMethodConfig.WIDE_SCALE_KEY, CoverInputMethodConfig.DEFAULT_WIDE_SCALE)),
+        coverImeSideScale = CoverInputMethodConfig.clampScale(p.getInt(CoverInputMethodConfig.SIDE_SCALE_KEY, CoverInputMethodConfig.DEFAULT_SIDE_SCALE)),
     )
 }
 
@@ -507,6 +589,7 @@ internal fun Controls.nativeConfig() = DockConfig().also {
     it.background = background
     it.recentsCrop = recentsCrop
     it.symmetricCorners = symmetricCorners
+    it.landscapeCorners = landscapeCorners
     it.backLongPress = backLongPress; it.homeLongPress = homeLongPress; it.recentsLongPress = recentsLongPress
     it.backLongPressApp = backLongPressApp; it.homeLongPressApp = homeLongPressApp; it.recentsLongPressApp = recentsLongPressApp
     it.cameraSecondRing = cameraSecondRing

@@ -72,6 +72,15 @@ class SettingsPipeline<T : Any>(
         kick()
     }
 
+    /** A framework commit is not a receipt from a surviving host. Replay without creating a local edit. */
+    fun replayRemote() {
+        change {
+            generation++
+            it.copy(delivered = -1, localFailed = false, remoteFailed = false)
+        }
+        kick()
+    }
+
     private fun kick() {
         if (!queued.compareAndSet(false, true)) return
         active.incrementAndGet(); change { it.copy(busy = true) }
@@ -98,9 +107,10 @@ class SettingsPipeline<T : Any>(
                 change { it.copy(localSaved = rev, localFailed = if (it.latest == rev) false else it.localFailed) }
                 continue
             }
-            val (write, gen) = synchronized(lock) { remote to generation }
-            val snapshot = status
-            if (write == null || snapshot.delivered == rev || snapshot.remoteFailed) return
+            val (write, gen) = synchronized(lock) {
+                if (current.delivered == rev || current.remoteFailed) return
+                (remote ?: return) to generation
+            }
             val ok = try { write(stored); true } catch (_: Exception) { false }
             // An old connection cannot report delivery. Within one connection a late failure only
             // belongs to its own revision; it must not prevent the latest edit from being attempted.

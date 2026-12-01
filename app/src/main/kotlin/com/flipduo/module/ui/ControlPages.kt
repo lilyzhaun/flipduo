@@ -163,7 +163,7 @@ internal enum class LayoutPanel(val title: String, val summary: String) {
     STATUS("时钟显示", "控制区时钟"),
     TRIO("三合一", "电量、信号与网络样式"),
     CAMERA("镜头圆环", "圆环、镜间通知与呼吸灯"),
-    CORNERS("应用侧圆角", "圆角开关与上下对称"),
+    CORNERS("应用侧圆角", "横屏显示与上下对称"),
     PRESETS("外观方案", "保存与应用颜色和样式组合"),
 }
 
@@ -467,6 +467,9 @@ private fun LazyListScope.layoutPanelItems(panel: LayoutPanel, store: ControlsSt
         LayoutPanel.CORNERS -> item { Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
             SwitchPreference(title = "应用侧圆角", summary = "纯黑或模糊填充时修饰应用交界；最近任务圆角还需开启“裁切最近任务”。关闭裁切会保留此选择。", checked = c.systemCorners,
                 onCheckedChange = { store.update { old -> old.copy(systemCorners = it) } })
+            SwitchPreference(title = "横屏显示圆角", summary = "默认跟随应用侧圆角，关闭后仅竖屏显示。",
+                checked = c.systemCorners && c.landscapeCorners, enabled = c.systemCorners,
+                onCheckedChange = { value -> store.update { if (it.systemCorners) it.copy(landscapeCorners = value) else it } })
             val context = LocalContext.current
             val geometry = remember(context) { CoverGeometry.resolve(context) }
             SwitchPreference(title = "上下对称圆角", summary = "开启后上下均为 ${geometry.appTop(false, true, true)}px；关闭时上 ${geometry.top(false)}px、下 ${geometry.bottom(false)}px，倒置时交换。仅在应用侧圆角开启时生效。",
@@ -496,7 +499,7 @@ private fun CameraRingSliders(x: Int, y: Int, radius: Int, stroke: Int, setX: (I
 }
 
 @Composable
-private fun SettingSlider(title: String, value: Int, range: ClosedFloatingPointRange<Float>, unit: String,
+internal fun SettingSlider(title: String, value: Int, range: ClosedFloatingPointRange<Float>, unit: String,
     apply: (Int) -> Unit, summary: String? = null, fine: Boolean = false) {
     var draft by remember(value) { mutableFloatStateOf(value.toFloat()) }
     val colors = uiColors()

@@ -18,6 +18,8 @@ public final class CutoutAppConfig {
     public static final long SCALING_POLICY_VERSION = 29;
     public static final long FULLSCREEN_POLICY_VERSION = 135;
     public static final long SYSTEM_SCALE_POLICY_VERSION = 174;
+    public static final long DISPLAY_SYNC_VERSION = 191;
+    public static final String SYNC_BOOT = "cutout_sync_boot", SYNC_TIME = "cutout_sync_elapsed_nanos";
 
     /** One published revision for the existing window hooks; each callback keeps its own reference. */
     record Snapshot(Set<String> apps, Map<String, Integer> scales, Set<String> trueFullscreenApps, Map<String, Integer> systemScales,
@@ -29,6 +31,9 @@ public final class CutoutAppConfig {
         }
         int scaleFor(Object pkg, boolean trueFullscreenSupported) {
             return scales.getOrDefault(pkg, defaultScale(trueFullscreen(pkg, trueFullscreenSupported)));
+        }
+        Snapshot withGallery(boolean enabled) {
+            return enabled == rustGalleryLayout ? this : new Snapshot(apps, scales, trueFullscreenApps, systemScales, enabled);
         }
     }
 
@@ -50,7 +55,9 @@ public final class CutoutAppConfig {
     }
 
     static Snapshot snapshot(SharedPreferences prefs) {
-        Map<String, ?> values = prefs.getAll();
+        return snapshot(prefs.getAll());
+    }
+    static Snapshot snapshot(Map<String, ?> values) {
         Set<String> apps = values.containsKey(KEY) ? appSet(values.get(KEY)) : legacySelection(Boolean.TRUE.equals(values.get(LEGACY_KEY)));
         return new Snapshot(apps, decodeScales(values.get(SCALES_KEY) instanceof String encoded ? encoded : ""),
                 appSet(values.get(TRUE_FULLSCREEN_KEY)),
@@ -66,7 +73,7 @@ public final class CutoutAppConfig {
     public static Map<String, Integer> decodeScales(String encoded) {
         return decodeScales(encoded, false);
     }
-    private static Map<String, Integer> decodeScales(String encoded, boolean omitSystemDefault) {
+    static Map<String, Integer> decodeScales(String encoded, boolean omitSystemDefault) {
         Map<String, Integer> result = new HashMap<>();
         if (encoded == null || encoded.isEmpty()) return Map.of();
         for (String entry : encoded.split(";")) {

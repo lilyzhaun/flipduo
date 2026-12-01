@@ -21,7 +21,7 @@ internal enum class SettingsGroup(val title: String) {
         STATUS -> listOf(c.showClock, c.clockTop, c.clockBottom)
         TRIO -> listOf(c.showTrio, c.statusScale, c.trioStroke, c.trioWifiScale, c.trioWifiStroke, c.trioNetworkScale,
             c.trioNetworkWeight, c.trioBatteryNumber, c.trioBatteryScale, c.trioBatteryWeight)
-        CORNERS -> listOf(c.systemCorners, c.symmetricCorners)
+        CORNERS -> listOf(c.systemCorners, c.symmetricCorners, c.landscapeCorners)
         BEHAVIOR -> listOf(c.background, c.recentsCrop, c.recentsStyle, c.recentsCardLongPress, c.eventIsland, c.islandLock,
             c.landscapeCompat, c.fixControlCenterRotation, c.hideStatus, c.hideCoverCamera, c.statusBarHeight, c.notificationFullscreen,
             c.coverNotificationLongPress, c.hideCoverBottomGuard)
@@ -31,7 +31,7 @@ internal enum class SettingsGroup(val title: String) {
         SCREENSHOTS -> listOf(c.framedScreenshots)
         COMPATIBILITY -> listOf(c.unrestrictCoverApps, c.innerRecentsCompat)
         FULLSCREEN -> listOf(c.fullscreenApps, c.fullscreenScales, c.hideFullscreenButtons, c.trueFullscreenApps, c.followSystemScales)
-        INPUT_METHOD -> listOf(c.coverInputMethod, c.coverInputMethodUser)
+        INPUT_METHOD -> listOf(c.coverInputMethod, c.coverInputMethodUser, c.coverImeFitServices, c.coverImeWideScale, c.coverImeSideScale)
         HIDE_OUTER -> listOf(c.hideOuterApps, c.rustGalleryLayout)
         DESKTOP -> listOf(c.desktopColumns, c.showDesktopSearch, c.desktopDoubleTapLock)
     }
@@ -55,7 +55,7 @@ internal enum class SettingsGroup(val title: String) {
             trioWifiScale = from.trioWifiScale, trioWifiStroke = from.trioWifiStroke, trioNetworkScale = from.trioNetworkScale,
             trioNetworkWeight = from.trioNetworkWeight, trioBatteryNumber = from.trioBatteryNumber,
             trioBatteryScale = from.trioBatteryScale, trioBatteryWeight = from.trioBatteryWeight)
-        CORNERS -> target.copy(systemCorners = from.systemCorners, symmetricCorners = from.symmetricCorners)
+        CORNERS -> target.copy(systemCorners = from.systemCorners, symmetricCorners = from.symmetricCorners, landscapeCorners = from.landscapeCorners)
         BEHAVIOR -> target.copy(background = from.background, recentsCrop = from.recentsCrop, recentsStyle = from.recentsStyle,
             recentsCardLongPress = from.recentsCardLongPress, eventIsland = from.eventIsland, islandLock = from.islandLock,
             landscapeCompat = from.landscapeCompat, fixControlCenterRotation = from.fixControlCenterRotation,
@@ -72,7 +72,8 @@ internal enum class SettingsGroup(val title: String) {
         FULLSCREEN -> target.copy(fullscreenApps = from.fullscreenApps, fullscreenScales = from.fullscreenScales,
             trueFullscreenApps = from.trueFullscreenApps, followSystemScales = from.followSystemScales,
             hideFullscreenButtons = from.hideFullscreenButtons)
-        INPUT_METHOD -> target.copy(coverInputMethod = from.coverInputMethod, coverInputMethodUser = from.coverInputMethodUser)
+        INPUT_METHOD -> target.copy(coverInputMethod = from.coverInputMethod, coverInputMethodUser = from.coverInputMethodUser,
+            coverImeFitServices = from.coverImeFitServices, coverImeWideScale = from.coverImeWideScale, coverImeSideScale = from.coverImeSideScale)
         HIDE_OUTER -> target.copy(hideOuterApps = from.hideOuterApps, rustGalleryLayout = from.rustGalleryLayout)
         DESKTOP -> target.copy(desktopColumns = from.desktopColumns, showDesktopSearch = from.showDesktopSearch, desktopDoubleTapLock = from.desktopDoubleTapLock)
     }

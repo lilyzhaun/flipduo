@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <permission android:name="com.flipduo.module.permission.SYNC_APP_DISPLAY" android:protectionLevel="signature" />
+    <uses-permission android:name="com.flipduo.module.permission.SYNC_APP_DISPLAY" />
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -25,6 +27,9 @@
         <activity android:name=".SettingsActivity" android:exported="true" />
         <activity android:name=".CoverAppDisplayActivity" android:exported="true"
             android:taskAffinity="com.flipduo.module.appdisplay" android:excludeFromRecents="true" />
+        <receiver android:name=".DisplaySettingsUpdateReceiver" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
+        </receiver>
         <provider android:name=".RuntimeProvider" android:authorities="com.flipduo.module.runtime" android:exported="true" />
     </application>
 </manifest>
