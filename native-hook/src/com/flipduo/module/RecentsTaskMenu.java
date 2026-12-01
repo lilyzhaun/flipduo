@@ -5,10 +5,13 @@ package com.flipduo.module;
 
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.Matrix;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
+import android.view.Display;
 import android.view.DisplayCutout;
 import android.view.View;
 import android.view.ViewGroup;
@@ -17,14 +20,14 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.PopupWindow;
 
-/** Upstream full-screen PopupWindow, OEM resources, positions/pivots and 180/125 ms animations.
- * FlipDuo only supplies actions, restoration and its existing global animation preference. */
+/** Stock action styling and animation, positioned from the rendered card into the popup's own window. */
 final class RecentsTaskMenu {
-    private final View taskView, rootView;
+    private final View taskView, stackView, rootView;
     private final FrameLayout content;
     private final PopupWindow popup;
     private final Runnable restore;
     private final boolean animations;
+    private final int size, margin, rotation;
     private boolean dismissing, finished;
     private ViewTreeObserver observer;
     private final View.OnAttachStateChangeListener attachment = new View.OnAttachStateChangeListener() {
@@ -34,29 +37,24 @@ final class RecentsTaskMenu {
     private final ViewTreeObserver.OnGlobalLayoutListener layout = this::validate;
 
     RecentsTaskMenu(View taskView, View stackView, boolean locked, Runnable lock, Runnable details, Runnable displaySettings, Runnable restore) {
-        this.taskView = taskView; rootView = taskView.getRootView(); this.restore = restore;
+        this.taskView = taskView; this.stackView = stackView; rootView = taskView.getRootView(); this.restore = restore;
         animations = NativeModule.config().animations;
         Context context = taskView.getContext();
-        content = new FrameLayout(context); content.setClickable(true); content.setBackgroundColor(Color.TRANSPARENT);
+        size = dp(56); margin = dp(8);
+        rotation = rootView.getDisplay().getRotation();
+        content = new FrameLayout(context) {
+            @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+                super.onLayout(changed, left, top, right, bottom);
+                positionItems();
+            }
+        };
+        content.setClickable(true); content.setBackgroundColor(Color.TRANSPARENT);
         content.setOnClickListener(view -> dismiss());
-        int size = dp(56), margin = dp(8);
-        RecentsMenuGeometry.Anchor anchor = anchor(stackView, size, margin);
-        RecentsMenuGeometry.Position[] positions = RecentsMenuGeometry.calculate(anchor);
-        addItem(positions[0], size, locked ? "ic_task_unlock" : "ic_task_lock",
+        addItem(locked ? "ic_task_unlock" : "ic_task_lock",
                 locked ? android.R.drawable.ic_menu_revert : android.R.drawable.ic_lock_idle_lock,
                 locked ? "解锁" : "锁定", lock);
-        addItem(positions[1], size, "ic_task_setting", android.R.drawable.ic_menu_info_details, "应用信息", details);
-        if (displaySettings != null) {
-            DisplayCutout cutout = rootView.getDisplay() == null ? null : rootView.getDisplay().getCutout();
-            int[] origin = new int[2]; rootView.getLocationOnScreen(origin);
-            var holes = cutout == null ? java.util.Collections.<Rect>emptyList() : cutout.getBoundingRects();
-            var place = RecentsMenuGeometry.displayAction(anchor, positions, candidate -> {
-                int x = origin[0] + candidate.x(), y = origin[1] + candidate.y();
-                for (Rect hole : holes) if (hole.intersects(x, y, x + size, y + size)) return false;
-                return true;
-            });
-            if (place != null) addItem(place, size, null, android.R.drawable.ic_menu_crop, "此外屏应用的显示设置", displaySettings);
-        }
+        addItem("ic_task_setting", android.R.drawable.ic_menu_info_details, "应用信息", details);
+        if (displaySettings != null) addItem(null, android.R.drawable.ic_menu_crop, "此外屏应用的显示设置", displaySettings);
         popup = new PopupWindow(context);
         popup.setContentView(content);
         popup.setWidth(ViewGroup.LayoutParams.MATCH_PARENT); popup.setHeight(ViewGroup.LayoutParams.MATCH_PARENT);
@@ -66,18 +64,48 @@ final class RecentsTaskMenu {
         popup.setOnDismissListener(this::finish);
     }
 
-    private RecentsMenuGeometry.Anchor anchor(View stackView, int size, int margin) {
-        Rect task = new Rect(0, 0, taskView.getWidth(), taskView.getHeight());
-        Rect stack = new Rect(0, 0, stackView.getWidth(), stackView.getHeight());
-        if (rootView instanceof ViewGroup group) {
-            group.offsetDescendantRectToMyCoords(taskView, task);
-            group.offsetDescendantRectToMyCoords(stackView, stack);
+    private static Rect screenBounds(View view) {
+        RectF bounds = new RectF(0, 0, view.getWidth(), view.getHeight());
+        Matrix matrix = new Matrix(); view.transformMatrixToGlobal(matrix); matrix.mapRect(bounds);
+        Rect result = new Rect(); bounds.round(result); return result;
+    }
+    private void positionItems() {
+        Display display = rootView.getDisplay();
+        if (finished || display == null || !content.isAttachedToWindow()) return;
+        // Cards have real scale/translation; the popup and the OEM task stack have separate window origins.
+        Rect popupFrame = screenBounds(content), area = new Rect(popupFrame);
+        if (CoverRotation.landscape(rotation)) {
+            Display.Mode panel = display.getMode();
+            if (CutoutAppConfig.isCoverDisplay(panel.getPhysicalWidth(), panel.getPhysicalHeight())) {
+                if (!area.intersect(RecentsAppAnimation.appViewport(rotation))) { closeImmediately(); return; }
+            }
         }
-        int width = rootView.getWidth() > 0 ? rootView.getWidth() : taskView.getResources().getDisplayMetrics().widthPixels;
-        int height = rootView.getHeight() > 0 ? rootView.getHeight() : taskView.getResources().getDisplayMetrics().heightPixels;
-        return new RecentsMenuGeometry.Anchor(task.left, task.top, task.right, task.bottom,
-                task.top + taskView.getHeight() / 2, width, height, size, margin,
-                task.left + taskView.getWidth() / 2 <= stack.centerX());
+        Rect task = screenBounds(taskView), stack = screenBounds(stackView);
+        boolean showAtRight = task.centerX() <= stack.centerX();
+        task.offset(-area.left, -area.top);
+        var anchor = new RecentsMenuGeometry.Anchor(task.left, task.top, task.right, task.bottom, task.centerY(),
+                area.width(), area.height(), size, margin, showAtRight);
+        var positions = RecentsMenuGeometry.calculate(anchor);
+        int left = area.left - popupFrame.left, top = area.top - popupFrame.top;
+        place(content.getChildAt(0), positions[0], left, top);
+        place(content.getChildAt(1), positions[1], left, top);
+        if (content.getChildCount() == 3) {
+            DisplayCutout cutout = display.getCutout();
+            var holes = cutout == null ? java.util.Collections.<Rect>emptyList() : cutout.getBoundingRects();
+            var third = RecentsMenuGeometry.displayAction(anchor, positions, candidate -> {
+                int x = area.left + candidate.x(), y = area.top + candidate.y();
+                for (Rect hole : holes) if (hole.intersects(x, y, x + size, y + size)) return false;
+                return true;
+            });
+            View item = content.getChildAt(2);
+            item.setVisibility(third != null ? View.VISIBLE : View.INVISIBLE);
+            if (third != null) place(item, third, left, top);
+        }
+    }
+    private void place(View item, RecentsMenuGeometry.Position position, int left, int top) {
+        int x = left + position.x(), y = top + position.y();
+        item.layout(x, y, x + size, y + size);
+        item.setPivotX(position.pivotX()); item.setPivotY(position.pivotY());
     }
     private int dp(int value) { return (int) (value * taskView.getResources().getDisplayMetrics().density + .5f); }
     private int drawableId(String name, int fallback) {
@@ -92,17 +120,15 @@ final class RecentsTaskMenu {
         GradientDrawable fallback = new GradientDrawable(); fallback.setShape(GradientDrawable.RECTANGLE);
         fallback.setCornerRadius(size / 2f); fallback.setColor(Color.argb(235, 245, 245, 245)); return fallback;
     }
-    private void addItem(RecentsMenuGeometry.Position position, int size, String icon, int fallback, String label, Runnable action) {
+    private void addItem(String icon, int fallback, String label, Runnable action) {
         ImageView item = new ImageView(taskView.getContext());
         item.setClickable(true); item.setFocusable(true); item.setContentDescription(label);
         int padding = dp(14); item.setPadding(padding, padding, padding, padding);
         item.setBackground(background(size)); item.setImageResource(drawableId(icon, fallback));
         item.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         item.setOnClickListener(view -> { if (!dismissing) { action.run(); dismiss(); } });
-        item.setPivotX(position.pivotX()); item.setPivotY(position.pivotY());
         item.setAlpha(0f); item.setScaleX(.6f); item.setScaleY(.6f);
-        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(size, size);
-        params.leftMargin = position.x(); params.topMargin = position.y(); content.addView(item, params);
+        content.addView(item, new FrameLayout.LayoutParams(size, size));
         item.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(animations ? 180L : 0L).start();
     }
     void show() {
@@ -113,7 +139,9 @@ final class RecentsTaskMenu {
     }
     boolean isShowing() { return popup.isShowing(); }
     private void validate() {
-        if (!taskView.isAttachedToWindow() || !taskView.isShown() || !rootView.isShown()) closeImmediately();
+        if (!taskView.isAttachedToWindow() || !taskView.isShown() || !rootView.isShown()
+                || rootView.getDisplay() == null || rootView.getDisplay().getRotation() != rotation) closeImmediately();
+        else if (content.isLaidOut()) positionItems();
     }
     void dismiss() {
         if (dismissing || finished) return;

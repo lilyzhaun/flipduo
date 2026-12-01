@@ -58,6 +58,7 @@ final class CoverImeClient implements DisplayManager.DisplayListener {
     private final Set<Class<?>> wiredClasses = new HashSet<>();
     private final Map<String, int[]> autoWideCache = new HashMap<>();
     private final Runnable update = () -> refresh(false, false);
+    private final Runnable retryGeometry = this::refreshVisibleGeometry;
     private final Runnable reapplyDensity;
     private final Runnable rebuildWeType;
     private final SharedPreferences.OnSharedPreferenceChangeListener preferenceListener = (p, key) -> {
@@ -88,16 +89,7 @@ final class CoverImeClient implements DisplayManager.DisplayListener {
         SharedPreferences prefs = module.getRemotePreferences(DockConfig.GROUP);
         CoverInputMethodConfig config = CoverInputMethodConfig.read(prefs);
         if (!config.hasFitPackage(Process.myUid() / 100000, pkg)) return;
-        CoverImeBounds.Reader reader = new CoverImeBounds.Reader();
-        new CoverImeClient(module, prefs, pkg, new Geometry() {
-            @Override public CoverImeBounds read(InputMethodService service) throws ReflectiveOperationException {
-                return reader.read(service);
-            }
-            @Override public CoverImeBounds readIncoming(InputMethodService service, Configuration incoming, Rect bounds, int rotation)
-                    throws ReflectiveOperationException {
-                return reader.read(service, incoming, bounds, rotation);
-            }
-        });
+        new CoverImeClient(module, prefs, pkg, new CoverImeBounds.Reader());
     }
 
     CoverImeClient(NativeModule module, SharedPreferences prefs, String pkg, Geometry geometry) throws ReflectiveOperationException {
@@ -106,7 +98,7 @@ final class CoverImeClient implements DisplayManager.DisplayListener {
                 && new java.io.File("/product/app/LatinImeGoogle/gboard.rc").isFile();
         density = new CoverImeDensity.Controller(module, this::ownsService, this::resolveIncomingDensity);
         reapplyDensity = density::reapply;
-        rebuildWeType = () -> { if (wetype != null && ime != null) wetype.rebuild(ime); };
+        rebuildWeType = () -> { if (ime != null) wetype.rebuild(ime, windowRequested); };
         if (CoverGboard.PACKAGE.equals(pkg)) {
             hook(Application.class.getDeclaredMethod("attach", Context.class), chain -> {
                 Context base = (Context) chain.getArg(0);
@@ -243,7 +235,10 @@ final class CoverImeClient implements DisplayManager.DisplayListener {
             if (type == chain.getThisObject().getClass())
                 start((InputMethodService) chain.getThisObject(), (EditorInfo) chain.getArg(0), true, false);
             Object result = chain.proceed();
-            if (ime == chain.getThisObject()) schedule();
+            if (ime == chain.getThisObject()) {
+                schedule();
+                scheduleWeTypeRebuild(); // The host has now created or rebound its input view.
+            }
             return result;
         });
         hook(type.getMethod("onConfigurationChanged", Configuration.class), chain -> {
@@ -257,7 +252,10 @@ final class CoverImeClient implements DisplayManager.DisplayListener {
         for (Method method : new Method[]{type.getMethod("onFinishInputView", boolean.class), type.getMethod("onFinishInput"),
                 type.getMethod("onWindowHidden")}) {
             hook(method, chain -> {
-                if (ime == chain.getThisObject()) { windowRequested = false; overlapStreak = 0; }
+                if (ime == chain.getThisObject()) {
+                    windowRequested = false; overlapStreak = 0;
+                    main.removeCallbacks(retryGeometry);
+                }
                 return chain.proceed();
             });
         }
@@ -288,13 +286,20 @@ final class CoverImeClient implements DisplayManager.DisplayListener {
         hook(wmClass.getMethod("getCurrentWindowMetrics"), metricsHook);
         hook(wmClass.getMethod("getMaximumWindowMetrics"), metricsHook);
         hook(service.getWindow().getWindow().getDecorView().getClass().getMethod("dispatchApplyWindowInsets", WindowInsets.class), chain -> {
-            if (fitted == null || decor != chain.getThisObject()) return chain.proceed();
+            if (decor != chain.getThisObject()) return chain.proceed();
+            if (fitted == null) {
+                retryVisibleGeometry();
+                return chain.proceed();
+            }
             // The keyboard area is already outside the camera. Do not charge its root the same side inset twice.
             return chain.proceed(new Object[]{CoverImeBounds.withoutCamera((WindowInsets) chain.getArg(0))});
         });
         hook(type.getMethod("onComputeInsets", InputMethodService.Insets.class), chain -> {
             Object result = chain.proceed();
-            if (chain.getThisObject() == ime) checkVisibleArea((InputMethodService.Insets) chain.getArg(0));
+            if (chain.getThisObject() == ime) {
+                if (fitted == null) retryVisibleGeometry();
+                else checkVisibleArea((InputMethodService.Insets) chain.getArg(0));
+            }
             return result;
         });
     }
@@ -343,7 +348,7 @@ final class CoverImeClient implements DisplayManager.DisplayListener {
         }
         sampling = true;
         density.setSampling(true);
-        boolean needReapply = false, needWeTypeRebuild = false;
+        boolean needReapply = false, weTypeChanged = false;
         try {
             CoverImeBounds next = !ime.isFullscreenMode() && placement.docked(window) ? geometry.read(ime) : null;
             boolean scaleChanged = config.wideScale != lastWideScale;
@@ -376,7 +381,7 @@ final class CoverImeClient implements DisplayManager.DisplayListener {
                 needReapply = density.sync(ime, null, null);
                 CoverWeType.State wtState = fitted == null ? null
                         : CoverWeType.State.compute(fitted, wide, config.wideScale, config.sideScale);
-                needWeTypeRebuild = wetype.sync(wtState);
+                weTypeChanged = wetype.sync(wtState);
             } else {
                 int widePercent = autoWideScale > 0 ? autoWideScale : config.wideScale;
                 CoverImeDensity.Override nextDensity = fitted == null ? null
@@ -386,11 +391,11 @@ final class CoverImeClient implements DisplayManager.DisplayListener {
                 needReapply = density.sync(ime, fitted, nextDensity);
             }
             if (fitted == null) placement.restore(window); else placement.apply(window, fitted, wide);
-            if (wide && (!wasWide || densityChanged || needReapply || needWeTypeRebuild)) {
+            if (wide && (!wasWide || densityChanged || needReapply || weTypeChanged)) {
                 wideReadyAtMs = SystemClock.uptimeMillis() + SETTLE_MS;
                 overlapStreak = 0;
             }
-            if (densityChanged || needWeTypeRebuild || wasWide != wide || !Objects.equals(prior, fitted)) {
+            if (densityChanged || weTypeChanged || wasWide != wide || !Objects.equals(prior, fitted)) {
                 decor.requestApplyInsets(); decor.requestLayout();
             }
             logState();
@@ -402,7 +407,7 @@ final class CoverImeClient implements DisplayManager.DisplayListener {
         if (needReapply) {
             if (syncDensityNow) density.reapply(); else scheduleReapply();
         }
-        if (needWeTypeRebuild) scheduleWeTypeRebuild();
+        if (weTypeChanged || firstWindow) scheduleWeTypeRebuild();
     }
 
     private void logState() {
@@ -461,14 +466,16 @@ final class CoverImeClient implements DisplayManager.DisplayListener {
         if (restoreDensity) {
             activeDensity = null;
             if (density.sync(target, null, null)) scheduleReapply();
-            if (wetype != null && wetype.sync(null) && target != null) {
-                InputMethodService rebuildTarget = target;
-                main.post(() -> { if (wetype != null) wetype.rebuild(rebuildTarget); });
+            if (wetype != null) {
+                wetype.sync(null);
+                if (wetype.needsRebuild() && target != null) main.post(() -> {
+                    if (ime == null || ime == target) wetype.rebuild(target, false);
+                });
             }
         }
         if (ime == null) return;
         ime.getSystemService(DisplayManager.class).unregisterDisplayListener(this);
-        decor.removeOnLayoutChangeListener(layout); main.removeCallbacks(update);
+        decor.removeOnLayoutChangeListener(layout); main.removeCallbacks(update); main.removeCallbacks(retryGeometry);
         fitted = null; observed = null; sideOnly = false; wide = false; windowRequested = false;
         lastWideScale = -1; autoWideScale = 0; autoFitAttempts = 0; preAutoHeight = 0; overlapStreak = 0; wideReadyAtMs = 0;
         if (gboard != null) gboard.bounds = null;
@@ -481,9 +488,23 @@ final class CoverImeClient implements DisplayManager.DisplayListener {
         catch (UnsupportedOperationException ignored) { return null; }
     }
 
+    // Insets can arrive after the first show without a resize. Re-read after traversal, while the
+    // view is still requested; never rewrite window attributes or rebuild a keyboard inside traversal.
+    private void refreshVisibleGeometry() {
+        if (windowRequested && observed == null) refresh(false, false);
+    }
+    private void retryVisibleGeometry() {
+        if (windowRequested && observed == null && !hasStockGboardFile
+                && !main.hasCallbacks(update) && !main.hasCallbacks(retryGeometry))
+            main.post(retryGeometry);
+    }
+
     private void schedule() { main.removeCallbacks(update); main.post(update); }
     private void scheduleReapply() { main.removeCallbacks(reapplyDensity); main.post(reapplyDensity); }
-    private void scheduleWeTypeRebuild() { main.removeCallbacks(rebuildWeType); main.post(rebuildWeType); }
+    private void scheduleWeTypeRebuild() {
+        if (wetype != null && wetype.needsRebuild() && (fitted == null || windowRequested)
+                && !main.hasCallbacks(rebuildWeType)) main.post(rebuildWeType);
+    }
     @Override public void onDisplayChanged(int id) { Display d = displayOf(ime); if (d != null && d.getDisplayId() == id) schedule(); }
     @Override public void onDisplayAdded(int id) { }
     @Override public void onDisplayRemoved(int id) { schedule(); }

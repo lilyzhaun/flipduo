@@ -50,8 +50,8 @@ final class CoverWeType {
     private final Constructor<?> qCtor;
     private final Field qHeight, qBottom;
     private final String summary;
-    private volatile State state, appliedState;
-    private boolean rebuilding;
+    private volatile State state;
+    private boolean rebuildPending, rebuilding;
 
     static CoverWeType install(NativeModule module, Context context, ClassLoader loader, long version)
             throws ReflectiveOperationException {
@@ -148,17 +148,24 @@ final class CoverWeType {
     }
 
     boolean sync(State next) {
+        if (Objects.equals(state, next)) return false;
         state = next;
-        return !Objects.equals(appliedState, next);
+        rebuildPending = true;
+        return true;
     }
 
-    void rebuild(InputMethodService ime) {
-        if (ime == null || rebuilding || Objects.equals(appliedState, state)) return;
+    boolean needsRebuild() { return rebuildPending; }
+
+    void rebuild(InputMethodService ime, boolean showRequested) {
+        if (!rebuildPending || rebuilding) return;
         State target = state;
-        appliedState = target;
+        // Size getters may run during onStartInput, before there is a keyboard to rebuild.
+        // Clearing cached cover sizes on return to native is necessary even if the window is hidden.
+        if (target != null && (!showRequested || !ime.isInputViewShown())) return;
         rebuilding = true;
         try {
             resetAndRebuild.invoke(uiInstance, ime, true, false, true, true);
+            if (Objects.equals(target, state)) rebuildPending = false;
             NativeModule.info("Cover WeType rebuilt: " + (target == null ? "native" : target.width() + "x" + target.height()));
         } catch (ReflectiveOperationException | RuntimeException error) {
             NativeModule.warning("Cover WeType rebuild failed", error);
@@ -166,7 +173,7 @@ final class CoverWeType {
     }
 
     void clear() {
-        state = null; appliedState = null;
+        state = null; rebuildPending = false;
     }
 
     private static void hook(NativeModule module, Method target, XposedInterface.Hooker callback) {

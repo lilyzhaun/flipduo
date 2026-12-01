@@ -187,6 +187,8 @@ public final class NativeModule extends XposedModule {
             return;
         }
         CoverRecents.install(this, param.getClassLoader());
+        try { NativeNavigation.overview = new LandscapeOverview(this, param.getClassLoader()); }
+        catch (ReflectiveOperationException | RuntimeException | LinkageError error) { warning("Integrated landscape overview unavailable; retaining the cover gesture", error); }
         try { new NativeDesktopColumnsHook(this, param.getClassLoader()); }
         catch (ReflectiveOperationException | RuntimeException error) { warning("Native desktop column adjustment unavailable; stock layout retained", error); }
         try { new StockAppSearchHook(this, param.getClassLoader()); }
