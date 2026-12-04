@@ -625,8 +625,8 @@ internal fun SettingsPage(store: ControlsStore, c: Controls, appearance: () -> U
         item { SmallTitle("系统入口") }
         item { Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
             val policy by store.systemPolicy.collectAsState()
-            SwitchPreference(title = "恢复外屏通知长按菜单", checked = c.coverNotificationLongPress,
-                summary = "解锁后长按通知列表中的通知，显示与内屏相同的系统菜单。首次使用需重载系统界面。",
+            SwitchPreference(title = "恢复外屏长按菜单", checked = c.coverNotificationLongPress,
+                summary = "解锁后，长按通知打开系统菜单；长按控制中心的音量或亮度滑杆打开原生详情。首次使用需重载系统界面。",
                 onCheckedChange = { value -> store.update { it.copy(coverNotificationLongPress = value) } })
             SwitchPreference(title = "通知全宽", checked = c.notificationFullscreen,
                 summary = "扩展外屏通知列表和长按后的通知卡片。镜头可能遮住部分卡片内容，菜单按钮仍避让镜头。首次需系统界面加载新版。",
@@ -652,6 +652,8 @@ internal fun SettingsPage(store: ControlsStore, c: Controls, appearance: () -> U
             OverlayDropdownPreference(title = "桌面列数", items = listOf("3 列（原生）", "4 列"),
                 selectedIndex = if (c.desktopColumns == 3) 0 else 1,
                 onSelectedIndexChange = { index -> store.update { it.copy(desktopColumns = if (index == 0) 3 else 4) } })
+            SwitchPreference(title = "无字模式", summary = "隐藏应用名称并收紧图标行距，保留编辑和搜索入口。",
+                checked = c.desktopHideLabels, onCheckedChange = { value -> store.update { it.copy(desktopHideLabels = value) } })
             SwitchPreference(title = "显示搜索按钮", summary = "在桌面底部的“编辑”旁显示“搜索”", checked = c.showDesktopSearch,
                 onCheckedChange = { value -> store.update { it.copy(showDesktopSearch = value) } })
             SwitchPreference(title = "双击空白处锁屏", summary = "在桌面应用列表的空白处连续轻点两下", checked = c.desktopDoubleTapLock,

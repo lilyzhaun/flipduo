@@ -414,7 +414,8 @@ public final class NativeModule extends XposedModule {
     private void applyFlipHomePreferences(DockConfig before, DockConfig after) {
         boolean master = before.enabled != after.enabled;
         CoverRecents.refresh(before, after);
-        if (master || before.desktopColumns != after.desktopColumns) NativeDesktopColumnsHook.refreshAll();
+        if (master || before.desktopColumns != after.desktopColumns || before.desktopHideLabels != after.desktopHideLabels)
+            NativeDesktopColumnsHook.refreshAll();
         if (before.desktopSearchEnabled() != after.desktopSearchEnabled()) StockAppSearchHook.refreshAll();
 
         int update = DockConfigDelta.windowUpdate(before, after);
@@ -441,6 +442,10 @@ public final class NativeModule extends XposedModule {
         if (master || before.background != after.background) BlurFillSource.refresh();
         if (master || landscape || before.eventIsland != after.eventIsland) FocusEventBridge.refresh();
         if (status || before.fixControlCenterRotation != after.fixControlCenterRotation) ControlCenterLandscape.refresh();
+        if (master || before.coverNotificationLongPress != after.coverNotificationLongPress) {
+            CoverSliderLongPress.refresh();
+            CoverControlCenterDetail.refresh();
+        }
         if (status) CoverStatusPolicy.refresh(); // Includes notification insets, clock, and the receipt.
         else {
             if (before.notificationFullscreen != after.notificationFullscreen || before.coverNotificationLongPress != after.coverNotificationLongPress)

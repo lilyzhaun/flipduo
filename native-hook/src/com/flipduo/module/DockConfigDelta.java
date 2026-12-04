@@ -28,7 +28,7 @@ final class DockConfigDelta {
 
     static final int WINDOW_CAMERA = 1, WINDOW_SCENE = 2;
     private static final Set<String> OUTSIDE_WINDOW = Set.of("revision", "recentsStyle", "recentsCardLongPress", "desktopColumns",
-            "showDesktopSearch", "desktopDoubleTapLock", "framedScreenshots", "coverInputMethod", "coverInputMethodUser",
+            "desktopHideLabels", "showDesktopSearch", "desktopDoubleTapLock", "framedScreenshots", "coverInputMethod", "coverInputMethodUser",
             "hideStatus", "statusBarHeight", "hideCoverCamera", "unrestrictCoverApps", "notificationFullscreen",
             "coverNotificationLongPress", "hideCoverBottomGuard", "fixControlCenterRotation");
     private static final Set<String> CAMERA_STYLE = Set.of("cameraTimerColor", "cameraProgressColor", "cameraChargeColor",
@@ -63,7 +63,7 @@ final class DockConfigDelta {
                 "cameraLowerX", "cameraLowerY", "cameraMainRadius", "cameraLowerRadius", "cameraTimerColor",
                 "cameraProgressColor", "cameraChargeColor", "cameraTimerBreathColor", "cameraNotificationColor",
                 "cameraChargeTarget", "cameraChargeTargetPercent", "cameraChargeArrival", "desktopColumns", "showDesktopSearch", "desktopDoubleTapLock",
-                "coverInputMethod", "coverInputMethodUser"}) CATEGORY.put(name, 0);
+                 "desktopHideLabels", "coverInputMethod", "coverInputMethodUser"}) CATEGORY.put(name, 0);
     }
 
     private DockConfigDelta() {}
