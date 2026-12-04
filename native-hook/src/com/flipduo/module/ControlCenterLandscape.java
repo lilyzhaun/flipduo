@@ -44,8 +44,11 @@ final class ControlCenterLandscape {
             catch (ReflectiveOperationException | RuntimeException | LinkageError error) { NativeLog.warning("Cover landscape control-center configuration guard unavailable", error); }
             try { CoverControlCenterLongPress.install(module, plugin.getClass().getClassLoader()); }
             catch (ReflectiveOperationException error) { NativeLog.warning("Cover control-center long-press contract unavailable; native listener retained", error); }
+            CoverSliderLongPress.install(module, plugin.getClass().getClassLoader());
             try { CoverControlCenterDetail.install(module, plugin.getClass().getClassLoader()); }
             catch (ReflectiveOperationException error) { NativeLog.warning("Cover control-center detail contract unavailable; native detail layout retained", error); }
+            try { CoverControlCenterDetail.installSliders(module, plugin.getClass().getClassLoader()); }
+            catch (ReflectiveOperationException | RuntimeException | LinkageError error) { NativeLog.warning("Cover slider detail contract unavailable; native detail layout retained", error); }
             try { CoverControlCenterReturn.install(module, plugin.getClass().getClassLoader()); }
             catch (ReflectiveOperationException error) { NativeLog.warning("Cover control-center return contract unavailable; native transition retained", error); }
             Object result = chain.proceed();

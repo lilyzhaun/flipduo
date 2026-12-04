@@ -15,10 +15,12 @@ public final class CutoutAppConfig {
     public static final String SYSTEM_SCALES_KEY = "cutout_follow_system_scales";
     public static final String TRUE_FULLSCREEN_KEY = "cutout_true_fullscreen_apps";
     public static final int DEFAULT_SCALE = 80, SYSTEM_SCALE = 100, MIN_SCALE = 70, MAX_SCALE = 110;
+    static final float MIN_COMPAT_SCALE = 0.4f, MAX_COMPAT_SCALE = 1.2f;
     public static final long SCALING_POLICY_VERSION = 29;
     public static final long FULLSCREEN_POLICY_VERSION = 135;
     public static final long SYSTEM_SCALE_POLICY_VERSION = 174;
     public static final long DISPLAY_SYNC_VERSION = 191;
+    public static final long SYSTEM_APP_COMPAT_SCALE_VERSION = 205;
     public static final String SYNC_BOOT = "cutout_sync_boot", SYNC_TIME = "cutout_sync_elapsed_nanos";
 
     /** One published revision for the existing window hooks; each callback keeps its own reference. */
@@ -90,6 +92,11 @@ public final class CutoutAppConfig {
     }
     public static int clampScale(int value) { return Math.max(MIN_SCALE, Math.min(MAX_SCALE, value)); }
     public static int densityFor(int originalDpi, int percent) { return Math.max(1, Math.round(originalDpi * clampScale(percent) / 100f)); }
+    static float compatScaleFor(int percent) { return clampScale(percent) / 100f; }
+    static float scaledCompatFactor(float baseScale, int percent) {
+        if (!Float.isFinite(baseScale) || baseScale <= 0f) return baseScale;
+        return Math.max(MIN_COMPAT_SCALE, Math.min(MAX_COMPAT_SCALE, baseScale * compatScaleFor(percent)));
+    }
     public static boolean isCoverDisplay(int width, int height) {
         return (width == 1208 && height == 1392) || (width == 1392 && height == 1208);
     }

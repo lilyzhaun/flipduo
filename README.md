@@ -4,12 +4,12 @@
 
 FlipDuo is an LSPosed module and companion settings app for the cover screens of Xiaomi MIX Flip devices.
 
-This repository contains the public production source and build files for **0.7.33 (201)**. The app's existing interface text is preserved in its original language.
+This repository contains the public production source and build files for **0.7.44 (212)**. The app's existing interface text is preserved in its original language.
 
 ## Features
 
 - Configurable cover-screen navigation controls, status indicators, and notification/activity displays.
-- Three- or four-column stock cover app list, local app search beside Edit with tap feedback and swipe-left dismissal, and optional double-tap on blank space to lock.
+- Three- or four-column stock cover app list, an optional compact layout without app names, local app search, and optional double-tap on blank space to lock.
 - Configurable tap actions for the status indicator and clock, and independent formats for both clock lines.
 - Black or live blurred backgrounds beside supported apps.
 - Set the cover display mode and content size by package under **Cover app display** (外屏应用显示). The list includes system and user apps without launcher icons. Search by package to distinguish apps with the same name, or enter the full package name to configure an unlisted app.
@@ -17,7 +17,7 @@ This repository contains the public production source and build files for **0.7.
 - **Hide cover-screen state:** choose the regular layout for supported Xiaomi apps, including Calendar, Contacts and Dialer, Clock, Messaging, Recorder, Calculator, and compatible Gallery versions. All choices are off by default.
 - Adjust an app's cover-screen content size from 70% to 110% while keeping its system window layout. The default is 100%; fullscreen scaling is saved separately.
 - Optional full-width notifications, native long-press menus in the unlocked cover notification shade, and framed cover-screen screenshots.
-- Native cover Control Center actions and camera-safe landscape panels. An independent option corrects card placement after rotating back to portrait.
+- Native cover Control Center actions and camera-safe detail panels for volume and brightness. An independent option corrects card placement after rotating back to portrait.
 - Named local appearance presets and an option to keep app-side rounding in portrait only.
 - Keep the inner-screen keyboard when folding or choose a cover keyboard per user. Optional per-keyboard camera clearance and scale controls accommodate both portrait orientations.
 - Selectable quick restart for Screenshot, Sogou Input Method for Xiaomi, FlipHome, and System UI, using root access only after confirmation.
@@ -29,7 +29,7 @@ Features depend on the device's firmware and the enabled module scopes. Fullscre
 
 The compatibility targets are MIX Flip (`ruyi`) on HyperOS 3 and MIX Flip 2 (`bixi`) on HyperOS 3 or 4. Firmware-specific behavior requires verification on the corresponding device; these targets are not a guarantee that every feature works on every firmware.
 
-The notification menu option is off by default under **Settings → Cover screen behavior → System shortcuts**. Reload System UI after updating, then long-press a notification in the expanded, unlocked cover shade. With **Full-width notifications** enabled, the card expands while the menu buttons keep their original camera clearance. The menu and layout paths were checked against all three target ROMs.
+**Restore cover long-press menus** is off by default under **Settings → Cover screen behavior → System shortcuts**. Enable it to long-press notifications in the expanded, unlocked cover shade or the volume and brightness sliders in Control Center. With **Full-width notifications** enabled, the card expands while the menu buttons keep their camera clearance. Reload System UI if it has not loaded the updated module.
 
 For regular app layouts, select an app under **Settings → Hide cover-screen state**, grant its LSPosed scope, and reopen the app. The separate Rust Gallery experiment uses package metadata and the available framework interfaces rather than a list of device or Gallery versions. It is off by default, preserves window size and scaling, and does not guarantee access to the full native Gallery home screen. Java Gallery keeps its app-level scope. The Rust experiment and follow-system scaling require the updated module to load in System Framework after a manual device restart.
 
@@ -97,14 +97,14 @@ The public source distribution does not include private signing material, test s
 
 ## Source releases
 
-For **0.7.33 (201)**, use the [complete source tag, `v0.7.33`](https://github.com/lilyzhaun/flipduo/tree/v0.7.33). See the [changelog](CHANGELOG.md#0733) for changes since 0.7.30 and the [release](https://github.com/lilyzhaun/flipduo/releases/tag/v0.7.33) for the signed APK. When updating from 0.7.30, reload FlipHome and any keyboard using cover adaptation; a phone restart is not needed.
+For **0.7.44 (212)**, use the [complete source tag, `v0.7.44`](https://github.com/lilyzhaun/flipduo/tree/v0.7.44). See the [changelog](CHANGELOG.md#0744) for changes since 0.7.33 and the [release](https://github.com/lilyzhaun/flipduo/releases/tag/v0.7.44) for the signed APK. When updating from 0.7.33, restart the phone once to load the updated system-framework scaling policy.
 
 For the older 0.7.9 (177) APK, use [`v0.7.9-full`](https://github.com/lilyzhaun/flipduo/releases/tag/v0.7.9-full). The earlier `v0.7.9` tag contains only the notification fix on top of 0.7.4.
 
 Update in place to retain app settings. For ADB installation, explicitly use the non-incremental path:
 
 ```sh
-adb install --no-incremental -r flipduo-0.7.33.apk
+adb install --no-incremental -r flipduo-0.7.44.apk
 ```
 
 The public build configuration omits private instrumentation-test dependencies and local SDK paths. It contains the production sources needed to build this version, rather than a byte-for-byte reproduction of a publisher-signed APK.

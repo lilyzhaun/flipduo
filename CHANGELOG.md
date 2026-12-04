@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.44
+
+Changes since 0.7.33:
+
+- **Cover app display** applies per-app content size to more Xiaomi system apps, including apps that previously ignored the setting. Resized apps receive the correct layout area when they reopen or relayout.
+- **Cover desktop** adds an optional mode that hides app names and reduces spacing between rows in both the three- and four-column layouts. Search, editing, and reordering remain available.
+- **Restore cover long-press menus** also enables the native volume and brightness details in the unlocked cover Control Center. Both panels fit clear of the cameras. The volume slider expands into the available channels, with visible tracks at low volume and native timer controls, then returns to its original position on dismissal.
+
+The desktop label and long-press options are off by default; saved choices are retained. When upgrading from 0.7.33, restart the phone once to load the updated system-framework scaling policy and reopen the affected apps. The volume fix was accepted on MIX Flip 2 / HyperOS 4. The relevant interfaces were checked separately on MIX Flip / HyperOS 3 and MIX Flip 2 / HyperOS 3; those devices have not been tested for this release.
+
 ## 0.7.33
 
 Changes since 0.7.30:

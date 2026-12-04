@@ -60,6 +60,8 @@ public final class DockConfig {
     public boolean visualFocusHideCount = false;
     public RecentsStyle recentsStyle = RecentsStyle.SYSTEM;
     public int desktopColumns = 3;
+    public static final String DESKTOP_HIDE_LABELS = "desktop_hide_labels";
+    public boolean desktopHideLabels = false;
     public boolean showDesktopSearch = true;
     public boolean desktopDoubleTapLock = false;
     public String clockTop = ClockLines.TOP, clockBottom = ClockLines.BOTTOM;
@@ -105,6 +107,7 @@ public final class DockConfig {
         c.visualFocusHideCount = prefs.getBoolean("visual_focus_hide_count", false);
         c.recentsStyle = RecentsStyle.read(prefs.getString("recents_style", null));
         c.desktopColumns = NativeDesktopColumns.read(prefs);
+        c.desktopHideLabels = prefs.getBoolean(DESKTOP_HIDE_LABELS, false);
         c.showDesktopSearch = prefs.getBoolean("show_desktop_search", c.showDesktopSearch);
         c.desktopDoubleTapLock = prefs.getBoolean("desktop_double_tap_lock", false);
         c.clockTop = ClockLines.read(prefs.getString("clock_top_format", null), ClockLines.TOP);

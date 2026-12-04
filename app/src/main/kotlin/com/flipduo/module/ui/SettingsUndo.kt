@@ -33,7 +33,7 @@ internal enum class SettingsGroup(val title: String) {
         FULLSCREEN -> listOf(c.fullscreenApps, c.fullscreenScales, c.hideFullscreenButtons, c.trueFullscreenApps, c.followSystemScales)
         INPUT_METHOD -> listOf(c.coverInputMethod, c.coverInputMethodUser, c.coverImeFitServices, c.coverImeWideScale, c.coverImeSideScale)
         HIDE_OUTER -> listOf(c.hideOuterApps, c.rustGalleryLayout)
-        DESKTOP -> listOf(c.desktopColumns, c.showDesktopSearch, c.desktopDoubleTapLock)
+        DESKTOP -> listOf(c.desktopColumns, c.desktopHideLabels, c.showDesktopSearch, c.desktopDoubleTapLock)
     }
 
     /** [target] with only this group's fields taken from [from]; revision and every other group stay as in [target]. */
@@ -75,7 +75,8 @@ internal enum class SettingsGroup(val title: String) {
         INPUT_METHOD -> target.copy(coverInputMethod = from.coverInputMethod, coverInputMethodUser = from.coverInputMethodUser,
             coverImeFitServices = from.coverImeFitServices, coverImeWideScale = from.coverImeWideScale, coverImeSideScale = from.coverImeSideScale)
         HIDE_OUTER -> target.copy(hideOuterApps = from.hideOuterApps, rustGalleryLayout = from.rustGalleryLayout)
-        DESKTOP -> target.copy(desktopColumns = from.desktopColumns, showDesktopSearch = from.showDesktopSearch, desktopDoubleTapLock = from.desktopDoubleTapLock)
+        DESKTOP -> target.copy(desktopColumns = from.desktopColumns, desktopHideLabels = from.desktopHideLabels,
+            showDesktopSearch = from.showDesktopSearch, desktopDoubleTapLock = from.desktopDoubleTapLock)
     }
 
     companion object {

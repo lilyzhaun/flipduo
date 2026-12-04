@@ -99,6 +99,7 @@ internal data class Controls(
     val rustGalleryLayout: Boolean = false,
     val fixControlCenterRotation: Boolean = false,
     val coverNotificationLongPress: Boolean = false,
+    val desktopHideLabels: Boolean = false,
     val landscapeCorners: Boolean = true,
     val coverImeFitServices: Set<String> = emptySet(),
     val coverImeWideScale: Int = CoverInputMethodConfig.DEFAULT_WIDE_SCALE,
@@ -147,9 +148,12 @@ internal data class SystemPolicyStatus(val checked: Boolean = false, val scaling
     val loadedVersion: Long? = null, val summary: String = "正在核对系统策略", val targetState: HookedTarget.State? = null) {
     fun displayMessage(received: Boolean): String {
         val version = loadedVersion ?: 0L
+        val receipt = if (version > 0L) "系统策略已收到当前显示设置（已加载 $version）" else "系统策略已收到当前显示设置"
         return when {
             targetState == HookedTarget.State.FAILED || targetState == HookedTarget.State.RELOADING -> summary
-            received -> "系统策略已收到当前显示设置。请完全退出并重新打开对应应用。"
+            received && version in 1L until CutoutAppConfig.SYSTEM_APP_COMPAT_SCALE_VERSION ->
+                "$receipt；系统应用缩放需手动重启一次加载新版。"
+            received -> "$receipt。请完全退出并重新打开对应应用。"
             targetState != HookedTarget.State.STALE && !scalingReady -> summary
             version < CutoutAppConfig.FULLSCREEN_POLICY_VERSION -> "设置已保存；当前系统策略不支持这些显示模式，需手动重启一次加载新版。"
             version < CutoutAppConfig.SYSTEM_SCALE_POLICY_VERSION -> "当前策略支持全屏模式。要在“跟随系统”下调节内容大小，需手动重启一次加载新版。"
@@ -413,6 +417,7 @@ internal class ControlsStore(context: Context, private val scope: CoroutineScope
             .putInt(CoverInputMethodConfig.WIDE_SCALE_KEY, CoverInputMethodConfig.clampScale(c.coverImeWideScale))
             .putInt(CoverInputMethodConfig.SIDE_SCALE_KEY, CoverInputMethodConfig.clampScale(c.coverImeSideScale))
             .putInt(com.flipduo.module.NativeDesktopColumns.KEY, c.desktopColumns)
+            .putBoolean(DockConfig.DESKTOP_HIDE_LABELS, c.desktopHideLabels)
             .putBoolean("show_desktop_search", c.showDesktopSearch)
             .putString("tap_trio", c.trioTap.name).putString("tap_clock", c.clockTap.name)
             .putBoolean("desktop_double_tap_lock", c.desktopDoubleTapLock)
@@ -552,6 +557,7 @@ internal class ControlsStore(context: Context, private val scope: CoroutineScope
         rustGalleryLayout = p.getBoolean(RustGalleryLayout.KEY, false),
         fixControlCenterRotation = p.getBoolean(DockConfig.CONTROL_CENTER_ROTATION_FIX, false),
         coverNotificationLongPress = p.getBoolean(DockConfig.COVER_NOTIFICATION_LONG_PRESS, false),
+        desktopHideLabels = p.getBoolean(DockConfig.DESKTOP_HIDE_LABELS, false),
         landscapeCorners = p.getBoolean(DockConfig.LANDSCAPE_CORNERS, true),
         coverImeFitServices = CoverInputMethodConfig.readFitServices(p),
         coverImeWideScale = CoverInputMethodConfig.clampScale(p.getInt(CoverInputMethodConfig.WIDE_SCALE_KEY, CoverInputMethodConfig.DEFAULT_WIDE_SCALE)),
@@ -568,6 +574,7 @@ internal fun Controls.nativeConfig() = DockConfig().also {
     it.hideCoverBottomGuard = hideCoverBottomGuard
     it.coverInputMethod = coverInputMethod; it.coverInputMethodUser = coverInputMethodUser
     it.desktopColumns = desktopColumns
+    it.desktopHideLabels = desktopHideLabels
     it.showDesktopSearch = showDesktopSearch; it.trioTap = trioTap; it.clockTap = clockTap
     it.desktopDoubleTapLock = desktopDoubleTapLock; it.clockTop = clockTop; it.clockBottom = clockBottom
     it.hideFullscreenButtons = hideFullscreenButtons; it.unrestrictCoverApps = unrestrictCoverApps

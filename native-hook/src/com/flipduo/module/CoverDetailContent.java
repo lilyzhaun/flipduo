@@ -14,15 +14,21 @@ final class CoverDetailContent {
 
     void apply(ViewGroup container) {
         float touch = Math.round(48 * container.getResources().getDisplayMetrics().density);
-        for (int i = 0; i < container.getChildCount(); i++) compact(container.getChildAt(i), touch);
+        compactChildren(container, .8f, touch);
     }
 
-    private void compact(View view, float touch) {
-        // SlidingButton owns its thumb geometry and native hit target.
-        if (view instanceof CompoundButton) return;
-        originals.computeIfAbsent(view, Sizes::new).apply(view, .8f, touch);
-        if (view instanceof ViewGroup group)
-            for (int i = 0; i < group.getChildCount(); i++) compact(group.getChildAt(i), touch);
+    void applyBrightnessPanel(ViewGroup container, float scale) {
+        compactChildren(container, scale, 0);
+    }
+
+    private void compactChildren(ViewGroup container, float scale, float touch) {
+        for (int i = 0; i < container.getChildCount(); i++) {
+            View view = container.getChildAt(i);
+            // SlidingButton owns its thumb geometry and native hit target.
+            if (view instanceof CompoundButton) continue;
+            originals.computeIfAbsent(view, Sizes::new).apply(view, scale, touch);
+            if (view instanceof ViewGroup group) compactChildren(group, scale, touch);
+        }
     }
 
     void restore() {
@@ -38,7 +44,8 @@ final class CoverDetailContent {
             float[] current = read(view), next = current.clone();
             for (int i = 0; i < current.length; i++) {
                 if (current[i] != applied[i]) original[i] = current[i]; // Native rebind/configuration update.
-                next[i] = original[i] > 0 ? (i == 12 ? original[i] * scale : Math.round(original[i] * scale)) : original[i];
+                next[i] = original[i] > 0
+                        ? (i == 12 ? original[i] * scale : Math.round(original[i] * scale)) : original[i];
             }
             if (current[13] != Integer.MIN_VALUE) {
                 // Android resolves start/end into left/right during layout. Do not
