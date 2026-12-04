@@ -55,6 +55,8 @@ public final class NativeModule extends XposedModule {
     private Method widgetViewBlurMode;
     private Field nativeAppColor;
     private Method nativeColorDark;
+    private Field desktopWallpaper;
+    private Method desktopColor;
     private boolean toneRefreshQueued;
     private final Runnable refreshTones = () -> {
         toneRefreshQueued = false;
@@ -209,6 +211,15 @@ public final class NativeModule extends XposedModule {
             nativeAppColor = background.getDeclaredField("appColor"); nativeAppColor.setAccessible(true);
             nativeColorDark = cl.loadClass("com.miui.fliphome.utils.BlurColorUtil").getDeclaredMethod("isColorDark", int.class);
             nativeColorDark.setAccessible(true);
+            try {
+                desktopWallpaper = background.getDeclaredField("mWallpaperHelper");
+                desktopWallpaper.setAccessible(true);
+                desktopColor = desktopWallpaper.getType().getMethod("getColor", int.class);
+                desktopColor.setAccessible(true);
+            } catch (ReflectiveOperationException | RuntimeException error) {
+                desktopColor = null;
+                warning("Native desktop palette unavailable; neutral desktop glass retained", error);
+            }
             Class<?> widgetManager = cl.loadClass("com.miui.fliphome.widget.ui.FlipWidgetManager");
             // Resolve the verified lifecycle contracts before installing any FlipHome hooks.
             // HyperOS 3 has no updateWindowSize; its absence must not abort rotation/power hooks halfway.
@@ -1101,6 +1112,7 @@ public final class NativeModule extends XposedModule {
         // A dark status-bar header does not describe a bright native side/letterbox strip.
         // Use the native strip's tone for ordinary apps; true desktop/fullscreen keeps the clock chain.
         session.toneReady = true; session.toneNative = blurArea || preserveNative; session.toneOrdinary = nativeAppReady; session.toneDesktop = desk;
+        session.toneWallpaperGlass = desk && preserveNative;
         applyDockTone(session, dock);
         // Resolve the destination while still held; release once, with no intermediate outgoing palette.
         dock.holdNativeTone(cornerHandoff != null && cornerHandoff.holdsTone(root));
@@ -1125,8 +1137,18 @@ public final class NativeModule extends XposedModule {
         boolean dark = state == null || (Integer) field(state, "mamlTextColor") == 0;
         if (session.toneOrdinary && helper != null && nativeAppColor != null)
             dark = (Boolean) nativeColorDark.invoke(null, nativeAppColor.getInt(helper));
+        Integer wallpaperColor = null;
+        if (session.toneWallpaperGlass && desktopColor != null && helper != null) {
+            try {
+                Object wallpaper = desktopWallpaper.get(helper);
+                if (wallpaper != null) wallpaperColor = (Integer) desktopColor.invoke(wallpaper, session.rotation);
+            } catch (ReflectiveOperationException error) {
+                desktopColor = null;
+                warning("Cannot read native desktop palette; neutral desktop glass retained", error);
+            }
+        }
         dock.applyNativeTone(session.toneNative, !session.toneNative || dark, session.toneNative,
-                session.toneDesktop, !session.toneOrdinary);
+                session.toneDesktop, !session.toneOrdinary, session.toneWallpaperGlass, wallpaperColor);
     }
 
     private void configureCameraStatus(ViewGroup root, WindowSession session, int rotation, boolean cameraExtent) {
@@ -1278,7 +1300,7 @@ public final class NativeModule extends XposedModule {
         int[] padding;
         Drawable background;
         Drawable column;
-        boolean toneReady, toneNative, toneOrdinary, toneDesktop;
+        boolean toneReady, toneNative, toneOrdinary, toneDesktop, toneWallpaperGlass;
         BlurFillHost blurFill;
         boolean blurUserBlocked;
         ColumnTransition columnFade;

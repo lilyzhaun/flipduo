@@ -6,8 +6,10 @@ import android.graphics.drawable.Drawable;
 /** Fixed black native side region, with subtle dark glass controls. Only the application's seam corners are masked. */
 final class DockAppearance {
     boolean dark;
-    int ink, secondary, press, shadow;
+    int ink, secondary, shadow;
     float immersion, darkness;
+    boolean desktopGlass;
+    private Integer wallpaper;
     private int toneVersion;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private RectF[] groups;
@@ -26,8 +28,13 @@ final class DockAppearance {
         if (this.immersion != immersion || this.darkness != darkness) toneVersion++;
         this.immersion = immersion; this.darkness = darkness; dark = darkness > .5f;
         this.ink = ink; this.secondary = secondary;
-        press = blend(0x18000000, 0x24ffffff, darkness);
         shadow = blend(0x50000000, 0x24000000, immersion);
+    }
+    void desktopGlass(boolean desktop, Integer color) {
+        if (desktopGlass == desktop && java.util.Objects.equals(wallpaper, color)) return;
+        desktopGlass = desktop;
+        wallpaper = color;
+        toneVersion++;
     }
     static int blend(int from, int to, float p) {
         int result = 0;
@@ -57,16 +64,18 @@ final class DockAppearance {
     }
 
     Drawable surface() { return surface(false); }
-    Drawable surface(boolean blurred) { return new GlassSurface(this, blurred); }
+    Drawable surface(boolean blurred) { return surface(blurred, null); }
+    Drawable surface(boolean blurred, DockLiquidContour contour) { return new GlassSurface(this, blurred, contour); }
 
     private static final class GlassSurface extends Drawable {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final DockAppearance tone;
         private final boolean blurred;
+        private final DockLiquidContour contour;
         private int version = -1, alpha = 255;
         private Shader fill, rim, insetShade, innerLight;
-        GlassSurface(DockAppearance tone, boolean blurred) {
-            this.tone = tone; this.blurred = blurred;
+        GlassSurface(DockAppearance tone, boolean blurred, DockLiquidContour contour) {
+            this.tone = tone; this.blurred = blurred; this.contour = contour;
         }
         private int[] palette(int[] normal, int[] light, int[] dark) {
             int[] values = new int[normal.length];
@@ -74,44 +83,72 @@ final class DockAppearance {
                 values[i] = blend(normal[i], blend(light[i], dark[i], tone.darkness), tone.immersion);
             return values;
         }
+        private int[] desktopFace() {
+            int[] light = blurred ? new int[]{0x7efbfeff, 0x52f4f8fb, 0x66e7f1f8} : new int[]{0xb7fbfeff, 0xa2edf5fc, 0xace0eaf3};
+            int[] dark = blurred ? new int[]{0x34485969, 0x30203243, 0x42172433} : new int[]{0x75465768, 0x77253646, 0x8f171f2b};
+            for (int i = 0; i < light.length; i++) {
+                int color = blend(light[i], dark[i], tone.darkness);
+                if (tone.wallpaper != null) {
+                    // Its neutral variant adds wallpaper hue without replacing the live backdrop or its luminance.
+                    int accent = 0xff000000 | tone.wallpaper;
+                    color = (color & 0xff000000) | (blend(color, accent, .32f) & 0xffffff);
+                }
+                light[i] = color;
+            }
+            return light;
+        }
         @Override protected void onBoundsChange(Rect b) {
             version = tone.toneVersion;
-            fill = new LinearGradient(0, 0, b.width() * .75f, b.height(), palette(
-                    new int[]{0xff303237,0xff202126,0xff18191d},
-                    blurred ? new int[]{0xa8ffffff,0x85fafafa,0x90f5f5f5} : new int[]{0xf8ffffff,0xf4f8f8f8,0xf6f3f3f3},
-                    blurred ? new int[]{0x5074777c,0x4064686e,0x48575d65} : new int[]{0xeb424953,0xe62b323c,0xee1b222b}),
-                    new float[]{0,.5f,1}, Shader.TileMode.CLAMP);
-            rim = new LinearGradient(0, 0, b.width(), b.height(),
-                    new int[]{blend(blend(0x66ffffff,0x26000000,tone.immersion),0x70ffffff,tone.darkness),
-                        blend(blend(0x30ffffff,0x14000000,tone.immersion),0x20ffffff,tone.darkness),
-                        blend(blend(0x08000000,0x10000000,tone.immersion),0x0cffffff,tone.darkness),
-                        blend(blend(0x14000000,0x28000000,tone.immersion),0x30000000,tone.darkness)},
-                    new float[]{0,.22f,.68f,1}, Shader.TileMode.CLAMP);
-            if (insetShade == null) {
-                insetShade = new LinearGradient(0, 0, b.width() * .75f, b.height(),
-                        new int[]{0x10000000,0x00000000,0x08000000}, new float[]{0,.45f,1}, Shader.TileMode.CLAMP);
-                innerLight = new LinearGradient(0, 0, b.width() * .7f, b.height(),
-                        new int[]{0xf0ffffff,0x80ffffff,0x35ffffff}, new float[]{0,.35f,1}, Shader.TileMode.CLAMP);
-            }
+            fill = new LinearGradient(0, 0, b.width() * .67f, b.height(), tone.desktopGlass ? desktopFace() : palette(
+                    new int[]{0xff29292c,0xff1d1d20,0xff171719},
+                    blurred ? new int[]{0x9cffffff,0x66ffffff,0x81fafbfd} : new int[]{0xfffdfdfe,0xfff5f6f7,0xffeceef1},
+                    blurred ? new int[]{0x555b6069,0x412c3037,0x4d20252b} : new int[]{0xf43a3c42,0xf126272b,0xf41c1d20}),
+                    new float[]{0,.46f,1}, Shader.TileMode.CLAMP);
+            float edge = Math.min(b.width(), b.height());
+            // Keep the glint's width tied to the short axis. A two-key capsule has the same
+            // glass thickness as a circle, even when the whole layout rotates.
+            rim = new LinearGradient(0, 0, b.width(), b.height(), palette(
+                    new int[]{0x90ffffff,0x26ffffff,0x12ffffff,0x58ffffff},
+                    new int[]{0x64ffffff,0x240e131b,0x220e131b,0x70ffffff},
+                    new int[]{0x99ffffff,0x2affffff,0x18ffffff,0x65ffffff}),
+                    new float[]{0,.29f,.68f,1}, Shader.TileMode.CLAMP);
+            insetShade = new LinearGradient(0, 0, 0, b.height(), tone.desktopGlass ? new int[]{0x1e101923, 0x00101923, 0x21101923} : palette(
+                    new int[]{0x24000000,0x00000000,0x47000000},
+                    new int[]{0x17000000,0x00000000,0x2b293443},
+                    new int[]{0x25000000,0x00000000,0x43000000}), new float[]{0,.48f,1}, Shader.TileMode.CLAMP);
+            innerLight = new LinearGradient(0, 0, b.width() * .35f, edge, palette(
+                    new int[]{0x3cffffff,0x13ffffff,0x00ffffff},
+                    new int[]{0xe0ffffff,0x65ffffff,0x14ffffff},
+                    new int[]{0x4affffff,0x18ffffff,0x00ffffff}), new float[]{0,.36f,1}, Shader.TileMode.CLAMP);
         }
         @Override public void draw(Canvas c) {
             if (version != tone.toneVersion) onBoundsChange(getBounds());
             Rect b = getBounds(); float r = Math.min(b.width(), b.height()) / 2f;
             p.setAlpha(alpha);
-            p.setStyle(Paint.Style.FILL); p.setShader(fill); c.drawRoundRect(0,0,b.width(),b.height(),r,r,p);
-            float light = tone.immersion * (1 - tone.darkness);
-            if (light > 0) {
-                // All depth remains inside the existing outline: no elevation/z-order or extra blur layer.
-                p.setAlpha(Math.round(alpha * light));
-                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(5); p.setShader(insetShade);
-                c.drawRoundRect(4,4,b.width()-4,b.height()-4,r-4,r-4,p);
-                p.setStrokeWidth(2.2f); p.setShader(innerLight);
-                c.drawRoundRect(2,2,b.width()-2,b.height()-2,r-2,r-2,p);
+            p.setStyle(Paint.Style.FILL); p.setShader(fill);
+            boolean flexed = contour != null && contour.active();
+            if (flexed) c.drawPath(contour.body, p);
+            else c.drawRoundRect(0, 0, b.width(), b.height(), r, r, p);
+            if (flexed && tone.desktopGlass) {
+                p.setShader(null); p.setColor(0xfff4fbff);
+                p.setAlpha(Math.round(alpha * contour.liftLight() * (.18f - .09f * tone.darkness)));
+                c.drawPath(contour.body, p);
+                p.setAlpha(alpha);
             }
-            p.setAlpha(alpha);
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f); p.setShader(rim);
-            c.drawRoundRect(.8f,.8f,b.width()-.8f,b.height()-.8f,r-.8f,r-.8f,p);
+            if (r > 2f) {
+                float edge = r * .022f;
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(edge * 2.6f); p.setShader(insetShade);
+                drawRim(c, b, r, edge * 2, flexed);
+                p.setStrokeWidth(edge); p.setShader(innerLight);
+                drawRim(c, b, r, edge * 1.65f, flexed);
+                p.setStrokeWidth(edge); p.setShader(rim);
+                drawRim(c, b, r, edge / 2, flexed);
+            }
             p.setShader(null);
+        }
+        private void drawRim(Canvas canvas, Rect bounds, float radius, float inset, boolean flexed) {
+            if (flexed) canvas.drawPath(contour.rim, p);
+            else canvas.drawRoundRect(inset, inset, bounds.width() - inset, bounds.height() - inset, radius - inset, radius - inset, p);
         }
         @Override public void setAlpha(int alpha) { this.alpha = alpha; p.setAlpha(alpha); invalidateSelf(); }
         @Override public void setColorFilter(ColorFilter filter) { p.setColorFilter(filter); invalidateSelf(); }

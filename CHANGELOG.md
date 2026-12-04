@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.50
+
+Changes since 0.7.44:
+
+- Cover controls use a softer glass finish. Round buttons and shared capsules expand under your finger, bend toward the touch, and spring back when released. A recognized long press gives an extra pulse; dragging off a key keeps the glass lifted without activating another key.
+- Desktop controls pick up the wallpaper tone. The tint and local blur move with the glass on press and release, including near the screen edge.
+
+Reload FlipHome after updating from 0.7.44. The updated interaction was accepted by the user; the wallpaper and touch interfaces were checked separately against the MIX Flip / HyperOS 3 and MIX Flip 2 / HyperOS 3 and 4 ROMs. The two HyperOS 3 variants have not been tested on devices for this update.
+
 ## 0.7.44
 
 Changes since 0.7.33:
