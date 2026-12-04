@@ -4,7 +4,7 @@
 
 FlipDuo is an LSPosed module and companion settings app for the cover screens of Xiaomi MIX Flip devices.
 
-This repository contains the public production source and build files for **0.7.44 (212)**. The app's existing interface text is preserved in its original language.
+This repository contains the public production source and build files for **0.7.50 (218)**. The app's existing interface text is preserved in its original language.
 
 ## Features
 
@@ -97,14 +97,14 @@ The public source distribution does not include private signing material, test s
 
 ## Source releases
 
-For **0.7.44 (212)**, use the [complete source tag, `v0.7.44`](https://github.com/lilyzhaun/flipduo/tree/v0.7.44). See the [changelog](CHANGELOG.md#0744) for changes since 0.7.33 and the [release](https://github.com/lilyzhaun/flipduo/releases/tag/v0.7.44) for the signed APK. When updating from 0.7.33, restart the phone once to load the updated system-framework scaling policy.
+For **0.7.50 (218)**, use the [complete source tag, `v0.7.50`](https://github.com/lilyzhaun/flipduo/tree/v0.7.50). See the [changelog](CHANGELOG.md#0750) for changes since 0.7.44 and the [release](https://github.com/lilyzhaun/flipduo/releases/tag/v0.7.50) for the signed APK. When updating from 0.7.44, reload FlipHome to load the cover control changes.
 
 For the older 0.7.9 (177) APK, use [`v0.7.9-full`](https://github.com/lilyzhaun/flipduo/releases/tag/v0.7.9-full). The earlier `v0.7.9` tag contains only the notification fix on top of 0.7.4.
 
 Update in place to retain app settings. For ADB installation, explicitly use the non-incremental path:
 
 ```sh
-adb install --no-incremental -r flipduo-0.7.44.apk
+adb install --no-incremental -r flipduo-0.7.50.apk
 ```
 
 The public build configuration omits private instrumentation-test dependencies and local SDK paths. It contains the production sources needed to build this version, rather than a byte-for-byte reproduction of a publisher-signed APK.

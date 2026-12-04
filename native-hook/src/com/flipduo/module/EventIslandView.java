@@ -5,10 +5,11 @@ import android.graphics.*;
 import android.graphics.drawable.Drawable;
 import android.view.*;
 import android.view.accessibility.AccessibilityNodeInfo;
+import java.util.function.BooleanSupplier;
 
 /** Upright event content, not a rotated notification. Native buttons remain in their original SystemUI card. */
 final class EventIslandView extends ViewGroup {
-    private final View event, notifications, widgets;
+    private final DockPressView event, notifications, widgets;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final DockIcons icons = new DockIcons();
     private EventIslandState state = new EventIslandState();
@@ -21,27 +22,27 @@ final class EventIslandView extends ViewGroup {
     private boolean horizontal;
     private boolean controlsHidden;
 
-    EventIslandView(Context context, boolean preview) {
+    EventIslandView(Context context, boolean preview, MaterialPanel panel, BooleanSupplier animations) {
         super(context); previewOnly = preview; setWillNotDraw(false);
         setClipToOutline(true);
         setOutlineProvider(new ViewOutlineProvider() {
             @Override public void getOutline(View view, Outline outline) { outline.setRoundRect(0,0,view.getWidth(),view.getHeight(),Math.min(view.getWidth(),view.getHeight())/2f); }
         });
-        event = new View(context) {
-            @Override protected void onDraw(Canvas c) { drawEvent(c); }
+        event = new DockPressView(context, animations, () -> panel) {
+            @Override protected void onDraw(Canvas c) { c.save(); drawWithCapsule(c); drawEvent(c); c.restore(); }
         };
-        notifications = new View(context) {
+        notifications = new DockPressView(context, animations, () -> panel) {
             @Override protected void onDraw(Canvas c) {
-                c.save(); c.scale(getWidth()/156f, getHeight()/156f);
+                c.save(); drawWithCapsule(c); c.scale(getWidth()/156f, getHeight()/156f);
                 int shown = shownCount();
                 icons.draw(c, DockSpec.Action.NOTIFICATIONS, 78, shown > 0 ? 62 : 78, 56, appearance.ink);
                 if (shown > 0) text(c, shown > 99 ? "99+" : String.valueOf(shown), 78, 118, 29, appearance.secondary);
                 c.restore();
             }
         };
-        widgets = new View(context) {
+        widgets = new DockPressView(context, animations, () -> panel) {
             @Override protected void onDraw(Canvas c) {
-                c.save(); c.scale(getWidth()/156f, getHeight()/156f);
+                c.save(); drawWithCapsule(c); c.scale(getWidth()/156f, getHeight()/156f);
                 icons.widgets(c, 78, 78, 58, appearance.ink); c.restore();
             }
         };
@@ -54,9 +55,6 @@ final class EventIslandView extends ViewGroup {
                     super.onInitializeAccessibilityNodeInfo(host, info); info.setClassName("android.widget.Button");
                 }
             });
-            child.setBackground(new android.graphics.drawable.RippleDrawable(
-                    android.content.res.ColorStateList.valueOf(0x24ffffff), null,
-                    new android.graphics.drawable.ColorDrawable(Color.WHITE)));
             addView(child);
         }
         if (!preview) {
@@ -65,6 +63,12 @@ final class EventIslandView extends ViewGroup {
             widgets.setOnClickListener(v -> { if (!controlsHidden && !touchYield && !horizontal && widgetsAvailable && !state.focus && !state.urgent && openWidgets != null) openWidgets.run(); });
         }
         update(new EventIslandState());
+    }
+    void resetFeedback() {
+        event.resetFeedback(); notifications.resetFeedback(); widgets.resetFeedback();
+    }
+    void refreshFeedbackPreference() {
+        event.refreshFeedbackPreference(); notifications.refreshFeedbackPreference(); widgets.refreshFeedbackPreference();
     }
     void actions(Runnable eventAction, Runnable notificationAction, Runnable widgetAction) {
         openEvent = eventAction; openNotifications = notificationAction; openWidgets = widgetAction;

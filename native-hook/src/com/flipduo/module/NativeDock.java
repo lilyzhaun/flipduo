@@ -144,7 +144,7 @@ final class NativeDock extends ViewGroup {
         for (int i = 0; i < panels.length; i++) { panels[i] = new MaterialPanel(context); addView(panels[i]); }
         toolPanel = new MaterialPanel(context); addView(toolPanel); toolPanel.setVisibility(INVISIBLE);
         islandPanel = new MaterialPanel(context); addView(islandPanel);
-        island = new EventIslandView(context, preview); addView(island);
+        island = new EventIslandView(context, preview, islandPanel, () -> config.animations); addView(island);
         island.actions(() -> {
             if (config.haptics) island.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
             if (buttonsHidden()) return;
@@ -235,6 +235,7 @@ final class NativeDock extends ViewGroup {
     boolean coverFillOccluded() { return slot().coverFillOccluded; }
     private void applySlotOwner() {
         boolean owned = !slot().dockShown; setAlpha(owned ? 0 : 1);
+        if (owned) resetButtonFeedback();
         setImportantForAccessibility(owned ? IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS : IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         applyMenuMotion(); invalidate(); updateTimers();
     }
@@ -245,11 +246,13 @@ final class NativeDock extends ViewGroup {
         return miniWindow.getAsBoolean();
     }
     private boolean performLongPress(int index) {
-        buttons[index].clearHoldProgress(); // Real platform callback, not the visual clock, ends the hold.
+        GlassButton button = buttons[index];
         NavigationLongPress action = config.longPress(action(index, menu));
-        if (previewOnly || action == NavigationLongPress.NONE) return false;
+        if (previewOnly || action == NavigationLongPress.NONE) { button.clearHoldProgress(); return false; }
         // A configured hold is consumed even if its destination cannot run; never fall through to short navigation.
-        if (!slot().longPressAllowed || !buttons[index].isEnabled()) return true;
+        if (!slot().longPressAllowed || !button.isEnabled()) { button.clearHoldProgress(); return true; }
+        button.confirmHold(); // Real View callback; some tools synchronously disable the source below.
+        button.clearHoldProgress();
         boolean executed = switch (action) {
             case MINI_WINDOW -> requestMiniWindow();
             case SETTINGS -> openSettings();
@@ -257,7 +260,7 @@ final class NativeDock extends ViewGroup {
             case LAUNCH_APP, CAMERA, ASSISTANT, SYSTEM_SETTINGS -> openLongPressApp(action, config.longPressApp(action(index, menu)));
             default -> requestTool(action.tool, buttons[index]);
         };
-        if (executed && config.haptics) buttons[index].performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        if (executed && config.haptics) button.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
         return true;
     }
     private void dismissWidgets() { if (closeWidgets != null) closeWidgets.run(); }
@@ -321,7 +324,13 @@ final class NativeDock extends ViewGroup {
             clock.applyPattern(value.clockTop); day.applyPattern(value.clockBottom);
             clockSeconds = ClockLines.seconds(value.clockTop) || ClockLines.seconds(value.clockBottom);
         }
+        boolean motionChanged = config.animations != value.animations;
         config = value;
+        if (motionChanged) {
+            for (GlassButton button : buttons) button.refreshFeedbackPreference();
+            for (GlassButton button : tools) button.refreshFeedbackPreference();
+            island.refreshFeedbackPreference();
+        }
         if (headerChanges || formatChanged) header.updateDescription();
         buttonVisibility.configure(value.enabled, value.hideFullscreenButtons);
         boolean hiddenChanged = hidden != buttonsHidden();
@@ -361,6 +370,8 @@ final class NativeDock extends ViewGroup {
     private boolean clockTone = true;
     private boolean nativeToneHeld;
     private boolean nativeDesktop, awaitDesktopTint;
+    private boolean wallpaperGlass;
+    private Integer wallpaperColor;
     private int heldHeaderInk, heldHeaderSecondary;
     private ValueAnimator toneAnimator;
     private boolean toneTargetKnown;
@@ -386,7 +397,13 @@ final class NativeDock extends ViewGroup {
         applyNativeTone(fullScreen, dark, blur, desktop, true);
     }
     void applyNativeTone(boolean fullScreen, boolean dark, boolean blur, boolean desktop, boolean clockTone) {
+        applyNativeTone(fullScreen, dark, blur, desktop, clockTone, desktop, null);
+    }
+    void applyNativeTone(boolean fullScreen, boolean dark, boolean blur, boolean desktop, boolean clockTone,
+                         boolean wallpaperGlass, Integer wallpaperColor) {
         this.clockTone = clockTone;
+        this.wallpaperGlass = wallpaperGlass;
+        this.wallpaperColor = wallpaperColor;
         nativeDesktop = desktop;
         if (!desktop) awaitDesktopTint = false;
         immersive = fullScreen; nativeDark = dark; nativeBlur = blur;
@@ -405,6 +422,7 @@ final class NativeDock extends ViewGroup {
     }
     private void rebuildAppearance() {
         if (nativeToneHeld) return;
+        appearance.desktopGlass(wallpaperGlass, wallpaperColor);
         boolean clock = immersive && hasStatusTint();
         float immersion = immersive ? 1 : 0;
         float darkness = clock ? (Color.red(state.statusTint) + Color.green(state.statusTint) + Color.blue(state.statusTint)) / 765f : nativeDark ? 1 : 0;
@@ -516,7 +534,14 @@ final class NativeDock extends ViewGroup {
     private void cancelButtonPresentation() {
         if (menuAnimator != null) menuAnimator.cancel();
         menu = false; menuProgress = 0;
-        for (GlassButton button : buttons) button.clearHoldProgress();
+        resetButtonFeedback();
+    }
+    private void resetButtonFeedback() {
+        for (GlassButton button : buttons) { button.clearHoldProgress(); button.resetFeedback(); }
+        for (GlassButton button : tools) button.resetFeedback();
+        island.resetFeedback();
+        for (MaterialPanel panel : panels) panel.stopPressIfIdle();
+        toolPanel.stopPressIfIdle(); islandPanel.stopPressIfIdle();
     }
     private void applyButtonPresence() {
         // Base menu/slot presentation is assigned afresh before this multiplier, never accumulated.
@@ -532,6 +557,15 @@ final class NativeDock extends ViewGroup {
         if (buttonsHidden() && !(view instanceof MaterialPanel)) view.setEnabled(false);
     }
     private int toolsPair() { return DockLayout.unit(moreSlot()) == 3 ? 1 : 3; }
+    private MaterialPanel buttonMaterial(int slot) {
+        return switch (slot) {
+            case 0 -> panels[0];
+            case 1, 2 -> panels[1];
+            case 3, 4 -> panels[2];
+            case 5 -> panels[3];
+            default -> toolPanel;
+        };
+    }
     private boolean islandLockVisible() { return slot().lock.draw; }
     private void applyMenuMotion() {
         SlotOwnership slot = slot();
@@ -566,7 +600,7 @@ final class NativeDock extends ViewGroup {
             tools[0].setScaleX(1); tools[0].setScaleY(1);
             tools[1].setVisibility(GONE); tools[1].setEnabled(false);
             toolPanel.setVisibility(lock ? VISIBLE : GONE); toolPanel.setAlpha(lock ? 1 : 0);
-            toolPanel.setScaleX(config.scale / 100f); toolPanel.setScaleY(config.scale / 100f);
+            toolPanel.placementScale(config.scale / 100f, config.scale / 100f);
             toolPanel.setTranslationX(0); toolPanel.setTranslationY(0);
             islandPanel.setVisibility(VISIBLE); island.setVisibility(VISIBLE);
             applyButtonPresence();
@@ -585,14 +619,14 @@ final class NativeDock extends ViewGroup {
         float cy = buttons[anchor].getTop() + buttons[anchor].getHeight() / 2f;
         float outgoing = Math.max(0, 1 - p / .7f);
         panels[panelIndex].setAlpha(outgoing);
-        panels[panelIndex].setScaleX(scale * (1 - .04f * p)); panels[panelIndex].setScaleY(scale * (1 - .04f * p));
+        panels[panelIndex].placementScale(scale * (1 - .04f * p), scale * (1 - .04f * p));
         for (int i = pair; i < pair + 2; i++) {
             buttons[i].setAlpha(outgoing); buttons[i].setTranslationY(-8 * p);
             buttons[i].setVisibility(p == 1 ? INVISIBLE : VISIBLE);
             buttons[i].setEnabled(!previewOnly && !menu && p == 0 && pendingTool == 0);
         }
         toolPanel.setVisibility(p > 0 ? VISIBLE : INVISIBLE); toolPanel.setAlpha(p);
-        toolPanel.setScaleX(scale * (.94f + .06f * p)); toolPanel.setScaleY(scale * (.5f + .5f * p));
+        toolPanel.placementScale(scale * (.94f + .06f * p), scale * (.5f + .5f * p));
         toolPanel.setTranslationX((cx - toolPanel.getLeft() - toolPanel.getWidth()/2f) * (1-p));
         toolPanel.setTranslationY((cy - toolPanel.getTop() - toolPanel.getHeight()/2f) * (1-p));
         for (int i = 0; i < tools.length; i++) {
@@ -635,6 +669,7 @@ final class NativeDock extends ViewGroup {
         if (appliedRotation != rotation) {
             MotionEvent cancel = MotionEvent.obtain(SystemClock.uptimeMillis(), SystemClock.uptimeMillis(), MotionEvent.ACTION_CANCEL, 0, 0, 0);
             super.dispatchTouchEvent(cancel); cancel.recycle();
+            resetButtonFeedback();
             if (menuAnimator != null) menuAnimator.cancel();
             menu = false; menuProgress = 0;
             appliedRotation = rotation; landscape = next; island.horizontal(next); requestLayout(); updateMenu();
@@ -834,6 +869,7 @@ final class NativeDock extends ViewGroup {
     @Override public void onScreenStateChanged(int screenState) {
         super.onScreenStateChanged(screenState);
         screenOn = screenState == SCREEN_STATE_ON;
+        if (!screenOn && island != null) resetButtonFeedback();
         updateTimers();
     }
 
@@ -914,7 +950,7 @@ final class NativeDock extends ViewGroup {
         for (int i = 0; i < panels.length; i++) {
             int anchor = DockLayout.UNITS[i], x = buttons[anchor].getLeft(), y = buttons[anchor].getTop();
             panels[i].layout(x,y,x+panels[i].getMeasuredWidth(),y+panels[i].getMeasuredHeight());
-            panels[i].setScaleX(scale); panels[i].setScaleY(scale); panels[i].setAlpha(1);
+            panels[i].placementScale(scale, scale); panels[i].setAlpha(1);
         }
         int pair = toolsPair();
         if (config.eventIsland) {
@@ -928,7 +964,7 @@ final class NativeDock extends ViewGroup {
         int ix = Math.round(IslandGeometry.islandX(bottomControls)*sx), iy = Math.round(IslandGeometry.TOP*sy)+offset;
         island.layout(ix,iy,ix+island.getMeasuredWidth(),iy+island.getMeasuredHeight());
         islandPanel.layout(ix,iy,ix+islandPanel.getMeasuredWidth(),iy+islandPanel.getMeasuredHeight());
-        islandPanel.setScaleX(scale); islandPanel.setScaleY(scale);
+        islandPanel.placementScale(scale, scale);
         applyMenuMotion();
     }
 
@@ -949,7 +985,7 @@ final class NativeDock extends ViewGroup {
         for (int i = 0; i < panels.length; i++) {
             View anchor = buttons[DockLayout.UNITS[i]];
             panels[i].layout(anchor.getLeft(), anchor.getTop(), anchor.getLeft() + panels[i].getMeasuredWidth(), anchor.getTop() + panels[i].getMeasuredHeight());
-            panels[i].setScaleX(scale); panels[i].setScaleY(scale); panels[i].setAlpha(1);
+            panels[i].placementScale(scale, scale); panels[i].setAlpha(1);
         }
         int iy = Math.round((DockSpec.WIDTH - IslandGeometry.islandX(bottomControls) - DockSpec.CELL) * sy);
         int ix = Math.round(IslandGeometry.TOP * sx) + offset;
@@ -966,7 +1002,7 @@ final class NativeDock extends ViewGroup {
         }
         island.layout(ix, iy, ix + island.getMeasuredWidth(), iy + island.getMeasuredHeight());
         islandPanel.layout(ix, iy, ix + islandPanel.getMeasuredWidth(), iy + islandPanel.getMeasuredHeight());
-        islandPanel.setScaleX(scale); islandPanel.setScaleY(scale); applyMenuMotion();
+        islandPanel.placementScale(scale, scale); applyMenuMotion();
     }
 
     @Override protected void onDraw(Canvas c) {
@@ -1128,7 +1164,7 @@ final class NativeDock extends ViewGroup {
 
     static float landscapeHeaderScale(int width, int height) { return Math.min(width / 156f, height / 398f); }
 
-    private final class GlassButton extends View {
+    private final class GlassButton extends DockPressView {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final LongPressProgress hold = new LongPressProgress();
         private final int touchSlop;
@@ -1140,7 +1176,7 @@ final class NativeDock extends ViewGroup {
             @Override public void run() {
                 if (!hold.active()) return;
                 if (!holdAllowed()) { clearHoldProgress(); return; }
-                invalidate();
+                redrawContact();
                 if (animateHold() && hold.needsFrame(SystemClock.uptimeMillis())) postOnAnimation(this);
             }
         };
@@ -1151,7 +1187,8 @@ final class NativeDock extends ViewGroup {
             this(context, slot, null);
         }
         GlassButton(Context context, int slot, DockSpec.Action fixedAction) {
-            super(context); this.slot = slot; setClickable(!previewOnly); setFocusable(!previewOnly); setEnabled(!previewOnly);
+            super(context, () -> config.animations, () -> buttonMaterial(slot));
+            this.slot = slot; setClickable(!previewOnly); setFocusable(!previewOnly); setEnabled(!previewOnly);
             this.fixedAction = fixedAction;
             touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
             setImportantForAccessibility(previewOnly ? IMPORTANT_FOR_ACCESSIBILITY_NO : IMPORTANT_FOR_ACCESSIBILITY_YES);
@@ -1163,7 +1200,7 @@ final class NativeDock extends ViewGroup {
                 }
             });
         }
-        private boolean animateHold() { return config.animations && ValueAnimator.areAnimatorsEnabled(); }
+        private boolean animateHold() { return animateFeedback(); }
         private boolean holdAllowed() {
             return !previewOnly && slot >= 0 && enabled && isEnabled() && isLongClickable()
                     && getVisibility() == VISIBLE && getAlpha() > .01f
@@ -1179,13 +1216,13 @@ final class NativeDock extends ViewGroup {
             int delay = ViewConfiguration.getTapTimeout();
             hold.start(SystemClock.uptimeMillis(), delay, ViewConfiguration.getLongPressTimeout());
             holdWasPressed = isPressed();
-            // Short taps get only the existing press feedback. No second long-click timer or action.
+            // Only a configured long press builds extra light; View still owns the action deadline.
             postDelayed(holdFrame, delay);
         }
         void clearHoldProgress() {
             // View state callbacks can run from its constructor, before our fields are initialized.
             if (hold == null || !hold.active()) return;
-            hold.clear(); removeCallbacks(holdFrame); invalidate();
+            hold.clear(); removeCallbacks(holdFrame); redrawContact();
         }
         void refreshHoldProgress() {
             if (hold.active() && !holdAllowed()) clearHoldProgress();
@@ -1220,27 +1257,14 @@ final class NativeDock extends ViewGroup {
             super.drawableStateChanged();
             if (!isEnabled() || holdWasPressed && !isPressed()) clearHoldProgress();
             if (isPressed()) holdWasPressed = true;
-            float target = isPressed() && isEnabled() ? .95f : 1f;
-            animate().cancel();
-            if (isAttachedToWindow() && config.animations && ValueAnimator.areAnimatorsEnabled())
-                animate().scaleX(target).scaleY(target).setDuration(isPressed() ? 100 : 150).start();
-            else { setScaleX(target); setScaleY(target); }
             invalidate();
         }
         @Override protected void onDetachedFromWindow() {
-            clearHoldProgress(); animate().cancel(); setScaleX(1); setScaleY(1); super.onDetachedFromWindow();
+            clearHoldProgress(); super.onDetachedFromWindow();
         }
         @Override protected void onDraw(Canvas c) {
-            c.save(); c.scale(getWidth() / 156f, getHeight() / 156f);
+            c.save(); drawWithCapsule(c); c.scale(getWidth() / 156f, getHeight() / 156f);
             p.setShader(null); p.setStyle(Paint.Style.FILL);
-            if (isPressed() || isFocused()) {
-                p.setColor(isFocused() ? 0x20007aff : appearance.press);
-                c.drawRoundRect(8, 8, 148, 148, 70, 70, p);
-            }
-            if (isFocused()) {
-                p.setColor(0xff0878eb); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3);
-                c.drawRoundRect(6, 6, 150, 150, 72, 72, p);
-            }
             if (busy) {
                 p.setColor(appearance.secondary); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(4.5f); p.setStrokeCap(Paint.Cap.ROUND);
                 c.drawArc(51, 51, 105, 105, -70, 290, false, p);
@@ -1254,18 +1278,10 @@ final class NativeDock extends ViewGroup {
                     drawAction(c, tool, menuProgress, true);
                 }
             }
-            drawHoldProgress(c, SystemClock.uptimeMillis());
             c.restore();
         }
-        private void drawHoldProgress(Canvas c, long now) {
-            if (!hold.active() || !holdAllowed()) return;
-            float fraction = hold.fraction(now, animateHold());
-            if (fraction <= 0) return;
-            c.save(); float scale = config.scale / 100f; c.scale(scale, scale, 78, 78);
-            p.setShader(null); p.setColor(appearance.ink); p.setAlpha(Math.round(Color.alpha(appearance.ink) * .6f));
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.5f); p.setStrokeCap(Paint.Cap.ROUND);
-            c.drawArc(6, 6, 150, 150, -90, 360 * fraction, false, p);
-            p.setAlpha(255); p.setStyle(Paint.Style.FILL); c.restore();
+        @Override float holdProgress() {
+            return hold.active() && holdAllowed() ? hold.fraction(SystemClock.uptimeMillis(), animateHold()) : 0f;
         }
         private void drawAction(Canvas c, DockSpec.Action action, float alpha, boolean label) {
             if (alpha <= 0) return;
