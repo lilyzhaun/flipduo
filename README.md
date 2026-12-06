@@ -4,7 +4,7 @@
 
 FlipDuo is an LSPosed module and companion settings app for the cover screens of Xiaomi MIX Flip devices.
 
-This repository contains the public production source and build files for **0.7.50 (218)**. The app's existing interface text is preserved in its original language.
+This repository contains the public production source and build files for **0.7.54 (222)**. The app's existing interface text is preserved in its original language.
 
 ## Features
 
@@ -16,7 +16,7 @@ This repository contains the public production source and build files for **0.7.
 - With landscape adaptation enabled, the recents button opens FlipHome's own task view from a landscape app, using the launcher's orientation and wallpaper blur. With card long press enabled, a single-app card in the vertical recents layout links directly to its display settings.
 - **Hide cover-screen state:** choose the regular layout for supported Xiaomi apps, including Calendar, Contacts and Dialer, Clock, Messaging, Recorder, Calculator, and compatible Gallery versions. All choices are off by default.
 - Adjust an app's cover-screen content size from 70% to 110% while keeping its system window layout. The default is 100%; fullscreen scaling is saved separately.
-- Optional full-width notifications, native long-press menus in the unlocked cover notification shade, and framed cover-screen screenshots.
+- Optional full-width notifications, native long-press menus in the unlocked cover notification shade, optional cover fingerprint and face verification prompts on HyperOS 4, and framed cover-screen screenshots.
 - Native cover Control Center actions and camera-safe detail panels for volume and brightness. An independent option corrects card placement after rotating back to portrait.
 - Named local appearance presets and an option to keep app-side rounding in portrait only.
 - Keep the inner-screen keyboard when folding or choose a cover keyboard per user. Optional per-keyboard camera clearance and scale controls accommodate both portrait orientations.
@@ -97,14 +97,14 @@ The public source distribution does not include private signing material, test s
 
 ## Source releases
 
-For **0.7.50 (218)**, use the [complete source tag, `v0.7.50`](https://github.com/lilyzhaun/flipduo/tree/v0.7.50). See the [changelog](CHANGELOG.md#0750) for changes since 0.7.44 and the [release](https://github.com/lilyzhaun/flipduo/releases/tag/v0.7.50) for the signed APK. When updating from 0.7.44, reload FlipHome to load the cover control changes.
+For **0.7.54 (222)**, use the [complete source tag, `v0.7.54`](https://github.com/lilyzhaun/flipduo/tree/v0.7.54). See the [changelog](CHANGELOG.md#0754) for changes since 0.7.50 and the [release](https://github.com/lilyzhaun/flipduo/releases/tag/v0.7.54) for the signed APK. When updating from 0.7.50, reload FlipHome and System UI to load the updated cover control, notification scroll, and biometric prompt changes.
 
 For the older 0.7.9 (177) APK, use [`v0.7.9-full`](https://github.com/lilyzhaun/flipduo/releases/tag/v0.7.9-full). The earlier `v0.7.9` tag contains only the notification fix on top of 0.7.4.
 
 Update in place to retain app settings. For ADB installation, explicitly use the non-incremental path:
 
 ```sh
-adb install --no-incremental -r flipduo-0.7.50.apk
+adb install --no-incremental -r flipduo-0.7.54.apk
 ```
 
 The public build configuration omits private instrumentation-test dependencies and local SDK paths. It contains the production sources needed to build this version, rather than a byte-for-byte reproduction of a publisher-signed APK.

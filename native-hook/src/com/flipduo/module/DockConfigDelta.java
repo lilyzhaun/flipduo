@@ -30,7 +30,7 @@ final class DockConfigDelta {
     private static final Set<String> OUTSIDE_WINDOW = Set.of("revision", "recentsStyle", "recentsCardLongPress", "desktopColumns",
             "desktopHideLabels", "showDesktopSearch", "desktopDoubleTapLock", "framedScreenshots", "coverInputMethod", "coverInputMethodUser",
             "hideStatus", "statusBarHeight", "hideCoverCamera", "unrestrictCoverApps", "notificationFullscreen",
-            "coverNotificationLongPress", "hideCoverBottomGuard", "fixControlCenterRotation");
+            "coverNotificationLongPress", "coverBiometricPrompt", "hideCoverBottomGuard", "fixControlCenterRotation");
     private static final Set<String> CAMERA_STYLE = Set.of("cameraTimerColor", "cameraProgressColor", "cameraChargeColor",
             "cameraTimerBreathColor", "cameraNotificationColor", "cameraMainStroke", "cameraLowerStroke", "cameraDebugRings",
             "cameraMainRing", "cameraLowerRing", "cameraSecondRing", "cameraNotifications", "cameraBreathing",
@@ -56,7 +56,7 @@ final class DockConfigDelta {
         // (button visibility, appearance rebuild, timers) or read at the moment of use.
         for (String name : new String[]{"enabled", "hideFullscreenButtons", "haptics", "animations", "animationMs", "revision",
                 "hideStatus", "systemCorners", "statusBarHeight", "notificationFullscreen", "coverNotificationLongPress",
-                "hideCoverBottomGuard", "framedScreenshots", "landscapeCompat", "fixControlCenterRotation", "background",
+                "coverBiometricPrompt", "hideCoverBottomGuard", "framedScreenshots", "landscapeCompat", "fixControlCenterRotation", "background",
                 "recentsCrop", "symmetricCorners", "landscapeCorners", "hideCoverCamera", "unrestrictCoverApps", "recentsCardLongPress",
                 "recentsStyle", "cameraSecondRing", "cameraMainRing", "cameraLowerRing", "cameraNotifications",
                 "cameraBreathing", "cameraDebugRings", "cameraMainStroke", "cameraLowerStroke", "cameraMainX", "cameraMainY",

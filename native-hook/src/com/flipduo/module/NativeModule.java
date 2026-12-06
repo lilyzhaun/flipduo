@@ -148,6 +148,10 @@ public final class NativeModule extends XposedModule {
             catch (ReflectiveOperationException | RuntimeException | LinkageError error) { warning("Cover notification layout unavailable; native shade retained", error); }
             try { CoverNotificationLongPress.install(this, param.getClassLoader()); }
             catch (ReflectiveOperationException | RuntimeException | LinkageError error) { warning("Cover notification long-press menu unavailable; native interaction retained", error); }
+            try { CoverBiometricPrompt.install(this, param.getClassLoader()); }
+            catch (ReflectiveOperationException | RuntimeException | LinkageError error) { warning("Cover biometric prompt unavailable; native policy retained", error); }
+            try { CoverNotificationScroll.install(this, param.getClassLoader()); }
+            catch (ReflectiveOperationException | RuntimeException | LinkageError error) { warning("Cover notification scroll repair unavailable; native interaction retained", error); }
             try { CoverLandscapeShade.installNotifications(this, param.getClassLoader()); }
             catch (ReflectiveOperationException | RuntimeException | LinkageError error) { warning("Cover landscape notification interaction unavailable", error); }
             try { CoverLandscapeDismiss.install(this, param.getClassLoader()); }

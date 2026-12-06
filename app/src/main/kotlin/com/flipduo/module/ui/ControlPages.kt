@@ -628,6 +628,9 @@ internal fun SettingsPage(store: ControlsStore, c: Controls, appearance: () -> U
             SwitchPreference(title = "恢复外屏长按菜单", checked = c.coverNotificationLongPress,
                 summary = "解锁后，长按通知打开系统菜单；长按控制中心的音量或亮度滑杆打开原生详情。首次使用需重载系统界面。",
                 onCheckedChange = { value -> store.update { it.copy(coverNotificationLongPress = value) } })
+            SwitchPreference(title = "允许外屏指纹与人脸弹窗", checked = c.coverBiometricPrompt,
+                summary = "解锁后，在外屏显示系统指纹、人脸和密码验证弹窗，不再直接提示展开到内屏。不改变系统安全校验与人脸安全等级；外屏不可用的验证仍按原提示展开。首次使用需重载系统界面。",
+                onCheckedChange = { value -> store.update { it.copy(coverBiometricPrompt = value) } })
             SwitchPreference(title = "通知全宽", checked = c.notificationFullscreen,
                 summary = "扩展外屏通知列表和长按后的通知卡片。镜头可能遮住部分卡片内容，菜单按钮仍避让镜头。首次需系统界面加载新版。",
                 onCheckedChange = { value -> store.update { it.copy(notificationFullscreen = value) } })

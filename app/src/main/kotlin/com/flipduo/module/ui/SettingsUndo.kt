@@ -24,7 +24,7 @@ internal enum class SettingsGroup(val title: String) {
         CORNERS -> listOf(c.systemCorners, c.symmetricCorners, c.landscapeCorners)
         BEHAVIOR -> listOf(c.background, c.recentsCrop, c.recentsStyle, c.recentsCardLongPress, c.eventIsland, c.islandLock,
             c.landscapeCompat, c.fixControlCenterRotation, c.hideStatus, c.hideCoverCamera, c.statusBarHeight, c.notificationFullscreen,
-            c.coverNotificationLongPress, c.hideCoverBottomGuard)
+            c.coverNotificationLongPress, c.coverBiometricPrompt, c.hideCoverBottomGuard)
         NAVIGATION -> listOf(c.backLongPress, c.homeLongPress, c.recentsLongPress, c.backLongPressApp, c.homeLongPressApp,
             c.recentsLongPressApp, c.trioTap, c.clockTap)
         FEEDBACK -> listOf(c.haptics, c.animations, c.animationMs)
@@ -61,7 +61,7 @@ internal enum class SettingsGroup(val title: String) {
             landscapeCompat = from.landscapeCompat, fixControlCenterRotation = from.fixControlCenterRotation,
             hideStatus = from.hideStatus, hideCoverCamera = from.hideCoverCamera,
             statusBarHeight = from.statusBarHeight, notificationFullscreen = from.notificationFullscreen,
-            coverNotificationLongPress = from.coverNotificationLongPress, hideCoverBottomGuard = from.hideCoverBottomGuard)
+            coverNotificationLongPress = from.coverNotificationLongPress, coverBiometricPrompt = from.coverBiometricPrompt, hideCoverBottomGuard = from.hideCoverBottomGuard)
         NAVIGATION -> target.copy(backLongPress = from.backLongPress, homeLongPress = from.homeLongPress,
             recentsLongPress = from.recentsLongPress, backLongPressApp = from.backLongPressApp,
             homeLongPressApp = from.homeLongPressApp, recentsLongPressApp = from.recentsLongPressApp,

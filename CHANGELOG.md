@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.54
+
+Changes since 0.7.50:
+
+- **Allow cover fingerprint and face prompts** (Settings → Cover behavior → System entries, off by default): on HyperOS 4, allows the native system biometric and device-credential dialog to appear on the unlocked cover screen instead of showing the "Continue on the inner screen" toast and cancelling the request. Covers side fingerprint, face, and credential prompts without changing system authentication verification or biometric strength levels. Prompts requiring sensors unavailable on the cover still keep the stock prompt.
+- **Cover notification scrolling:** when the unlocked cover notification shade has scrolled down, dragging downward scrolls back toward the top instead of being captured as a single-notification pull gesture. Once at the top, pulling down still expands a notification.
+- **Camera-edge glass controls:** pressed cover buttons beside the camera region shift slightly into the safe area with their icons so the lifted glass silhouette is not clipped at the control-strip edge.
+
+Reload FlipHome and System UI after updating from 0.7.50. The 0.7.54 release was accepted by the user on MIX Flip 2 / HyperOS 4. The corresponding interfaces were checked separately against the MIX Flip / HyperOS 3 and MIX Flip 2 / HyperOS 3 ROMs; those two HyperOS 3 variants have not been tested on devices for this update.
+
 ## 0.7.50
 
 Changes since 0.7.44:

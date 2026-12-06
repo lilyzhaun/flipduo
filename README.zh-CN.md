@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-FlipDuo 是面向小米 MIX Flip 系列外屏的 LSPosed 模块及配套设置应用。本仓库提供 **0.7.50（218）** 的公开生产源码与必要构建文件，应用现有界面文案保留。
+FlipDuo 是面向小米 MIX Flip 系列外屏的 LSPosed 模块及配套设置应用。本仓库提供 **0.7.54（222）** 的公开生产源码与必要构建文件，应用现有界面文案保留。
 
 ## 功能
 
@@ -14,7 +14,7 @@ FlipDuo 是面向小米 MIX Flip 系列外屏的 LSPosed 模块及配套设置�
 - 开启横屏适配后，从横屏应用点任务键会进入外屏桌面自己的最近任务，方向和壁纸模糊跟随桌面。开启卡片长按后，外屏纵向任务列表的单应用卡片可以直达该应用的显示设置。
 - 「隐藏外屏状态」可为日历、通讯录与拨号、时钟、短信、录音机、计算器和兼容版本的相册选择普通布局，默认全关。
 - 「跟随系统」也可按应用调整外屏内容大小（70%–110%）；100% 是系统原大小，与全屏模式的缩放分别保存。
-- 可选通知全宽、已解锁外屏的原生通知长按菜单与带壳外屏截图。
+- 可选通知全宽、已解锁外屏的原生通知长按菜单、HyperOS 4 外屏指纹与人脸验证弹窗选项，以及带壳外屏截图。
 - 外屏控制中心的音量／亮度长按可打开避让镜头的原生详情，另有独立开关修正转回竖屏后的卡片偏移。
 - 可命名的本机外观方案；应用侧圆角可单独关闭横屏效果、保留竖屏效果。
 - 合盖可沿用内屏键盘，也可按用户单独指定外屏键盘。可为多款第三方键盘分别开启镜头避让，并调整两个竖屏方向的键区比例。
@@ -91,14 +91,14 @@ app/build/outputs/apk/release/app-release-unsigned.apk
 
 ## 对应版本源码
 
-**0.7.50（218）** 对应[完整源码标签 `v0.7.50`](https://github.com/lilyzhaun/flipduo/tree/v0.7.50)。自 0.7.44 起的变更见[更新日志](CHANGELOG.md#0750)，签名 APK 见[本版 Release](https://github.com/lilyzhaun/flipduo/releases/tag/v0.7.50)。从 0.7.44 升级后，重新加载外屏桌面（FlipHome）即可应用新版控制按钮效果。
+**0.7.54（222）** 对应[完整源码标签 `v0.7.54`](https://github.com/lilyzhaun/flipduo/tree/v0.7.54)。自 0.7.50 起的变更见[更新日志](CHANGELOG.md#0754)，签名 APK 见[本版 Release](https://github.com/lilyzhaun/flipduo/releases/tag/v0.7.54)。从 0.7.50 升级后，请重新加载外屏桌面（FlipHome）和系统界面（SystemUI）。
 
 查阅旧版 0.7.9（177）请使用 [`v0.7.9-full`](https://github.com/lilyzhaun/flipduo/releases/tag/v0.7.9-full)；较早的 `v0.7.9` 标签只包含在 0.7.4 上补入的通知修复。
 
 升级时使用覆盖安装以保留应用设置。通过ADB安装时，明确使用非增量方式：
 
 ```sh
-adb install --no-incremental -r flipduo-0.7.50.apk
+adb install --no-incremental -r flipduo-0.7.54.apk
 ```
 
 公开构建配置移除了私有仪器测试依赖和本机SDK路径，提供构建该版本所需的生产源码；它不承诺逐字节复现发布者签名后的APK。

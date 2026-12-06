@@ -99,6 +99,7 @@ internal data class Controls(
     val rustGalleryLayout: Boolean = false,
     val fixControlCenterRotation: Boolean = false,
     val coverNotificationLongPress: Boolean = false,
+    val coverBiometricPrompt: Boolean = false,
     val desktopHideLabels: Boolean = false,
     val landscapeCorners: Boolean = true,
     val coverImeFitServices: Set<String> = emptySet(),
@@ -409,6 +410,7 @@ internal class ControlsStore(context: Context, private val scope: CoroutineScope
             .putBoolean("hide_cover_camera", c.hideCoverCamera)
             .putBoolean("notification_fullscreen", c.notificationFullscreen)
             .putBoolean(DockConfig.COVER_NOTIFICATION_LONG_PRESS, c.coverNotificationLongPress)
+            .putBoolean(DockConfig.COVER_BIOMETRIC_PROMPT, c.coverBiometricPrompt)
             .putBoolean(com.flipduo.module.BottomGuardRules.KEY, c.hideCoverBottomGuard)
             .putString(CoverInputMethodConfig.KEY, c.coverInputMethod)
             .putInt(CoverInputMethodConfig.USER_KEY, c.coverInputMethodUser)
@@ -557,6 +559,7 @@ internal class ControlsStore(context: Context, private val scope: CoroutineScope
         rustGalleryLayout = p.getBoolean(RustGalleryLayout.KEY, false),
         fixControlCenterRotation = p.getBoolean(DockConfig.CONTROL_CENTER_ROTATION_FIX, false),
         coverNotificationLongPress = p.getBoolean(DockConfig.COVER_NOTIFICATION_LONG_PRESS, false),
+        coverBiometricPrompt = p.getBoolean(DockConfig.COVER_BIOMETRIC_PROMPT, false),
         desktopHideLabels = p.getBoolean(DockConfig.DESKTOP_HIDE_LABELS, false),
         landscapeCorners = p.getBoolean(DockConfig.LANDSCAPE_CORNERS, true),
         coverImeFitServices = CoverInputMethodConfig.readFitServices(p),
@@ -571,6 +574,7 @@ internal fun Controls.nativeConfig() = DockConfig().also {
     it.hideCoverCamera = hideCoverCamera
     it.notificationFullscreen = notificationFullscreen
     it.coverNotificationLongPress = coverNotificationLongPress
+    it.coverBiometricPrompt = coverBiometricPrompt
     it.hideCoverBottomGuard = hideCoverBottomGuard
     it.coverInputMethod = coverInputMethod; it.coverInputMethodUser = coverInputMethodUser
     it.desktopColumns = desktopColumns
