@@ -133,17 +133,20 @@ final class MaterialPanel extends View {
     private void updateContour() {
         boolean wasActive = contour.active();
         contour.flex(getWidth(), getHeight(), anchorX, anchorY, liftSpring.position, lagSpring.position);
-        if (desktopGlass && contour.active() && getParent() instanceof View dock) {
+        if (contour.active() && getParent() instanceof View dock) {
             float sx = getScaleX(), sy = getScaleY();
             float x = getX() + getPivotX() * (1f - sx);
             float y = getY() + getPivotY() * (1f - sy);
-            contour.fit(-x / sx, -y / sy, (dock.getWidth() - x) / sx, (dock.getHeight() - y) / sy);
+            // The dock ends at the camera-side safe edge even when the host window or
+            // shared backdrop continues past it. Leave a pixel for the curved rim.
+            contour.fit((1f - x) / sx, (1f - y) / sy,
+                    (dock.getWidth() - 1f - x) / sx, (dock.getHeight() - 1f - y) / sy);
         }
         if (wasActive || contour.active()) invalidateContour();
     }
 
     private void invalidateContour() {
-        if (desktopGlass && blurDrawable != null) {
+        if (blurDrawable != null) {
             try { positionBlur(); }
             catch (ReflectiveOperationException error) { blurFailed(error); }
         }
@@ -231,7 +234,6 @@ final class MaterialPanel extends View {
         if (material != appearance) tintDrawable = null;
         material = appearance; wantsBlur = useBlur;
         desktopGlass = appearance.desktopGlass;
-        if (desktopChanged && contour.active()) updateContour();
         if (isAttachedToWindow()) updateListener();
         updateMaterial();
     }
@@ -325,8 +327,8 @@ final class MaterialPanel extends View {
     }
     private void positionBlur() throws ReflectiveOperationException {
         int outset = desktopGlass ? contour.blurOutset() : 0;
-        int x = desktopGlass ? Math.round(contour.shiftX) : 0;
-        int y = desktopGlass ? Math.round(contour.shiftY) : 0;
+        int x = Math.round(contour.shiftX);
+        int y = Math.round(contour.shiftY);
         float r = Math.min(getWidth(), getHeight()) / 2f + outset;
         if (blurCorner != r) { corner.invoke(blurDrawable, r); blurCorner = r; }
         // SurfaceFlinger has a rounded rectangle, not a path. Move the largest uniform
