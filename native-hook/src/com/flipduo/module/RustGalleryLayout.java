@@ -64,4 +64,21 @@ public final class RustGalleryLayout {
         if (effective == COVER) type.setInt(resolved, INNER);
         return max;
     }
+
+    /** Clears cover screenType (1 -> 0) on an activity or process override without touching window bounds or density. */
+    boolean applyScreenType(Configuration resolved, Configuration parent, Configuration display) throws ReflectiveOperationException {
+        if (resolved == null || display == null || resolved == parent || resolved == display) return false;
+        if (type.getInt(display) != COVER) return false;
+        int effective = type.getInt(resolved);
+        if (effective == INHERIT && parent != null) effective = type.getInt(parent);
+        if (effective != COVER) return false;
+        type.setInt(resolved, INNER);
+        return true;
+    }
+
+    boolean isNativeGalleryRecord(Object record) throws ReflectiveOperationException {
+        if (record == null) return false;
+        ActivityInfo owner = (ActivityInfo) info.get(record);
+        return owner != null && isNativeGallery(owner.applicationInfo);
+    }
 }

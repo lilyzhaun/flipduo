@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.56
+
+Changes since 0.7.55:
+
+- **Expand "Hide cover screen state" to confirmed cover-UI apps:** adds Weather (`com.miui.weather2`), Mi Home (`com.xiaomi.smarthome`), NetEase Cloud Music (`com.netease.cloudmusic`, including the player screen), Xiaomi Music (`com.miui.player`, including the player screen), Weibo (`com.sina.weibo`), Meitu (`com.mt.mtxx.mtxx`), and Tencent News (`com.tencent.news`) alongside the seven original stock apps. Keeps a concise curated list and only shows the added apps when installed (or already selected).
+- **Complete cover-state and entry interception:** covers `FlipHome`'s `miui.fliphome.default` second-entry redirect for Mi Home, NetEase Cloud Music, Weibo, Meitu, and Tencent News; adds per-app system-framework overrides for cover `Configuration.screenType` (including native runtime Weather), `SettingsProvider` (`device_posture` and `current_device_state`), and `DeviceStateManagerService` (sync queries and async callbacks); and completes app-process readers for `MiuiMultiDisplayTypeInfo` and both `persist.sys.multi_display_type` and `persist.sys.muiltdisplay_type`.
+
+Restart the phone once after updating from 0.7.55 to load the updated system-framework and FlipHome hooks, then grant the requested scopes and reopen selected apps. Accepted by the user on MIX Flip 2 / HyperOS 4. The corresponding `PerformLaunchAction`, `DeviceStateManagerService`, `ContentProvider$Transport`, `Configuration.screenType`, and `MiuiMultiDisplayTypeInfo` contracts were checked against MIX Flip / HyperOS 3 and MIX Flip 2 / HyperOS 3 ROMs; those two HyperOS 3 variants have not been tested on devices for this update.
+
 ## 0.7.55
 
 Changes since 0.7.54:

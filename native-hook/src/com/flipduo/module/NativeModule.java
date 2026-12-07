@@ -9,6 +9,7 @@ import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.*;
 import android.widget.FrameLayout;
+import io.github.libxposed.api.XposedInterface;
 import io.github.libxposed.api.XposedModule;
 import io.github.libxposed.api.XposedModuleInterface.PackageReadyParam;
 import io.github.libxposed.api.XposedModuleInterface.SystemServerStartingParam;
@@ -43,10 +44,12 @@ public final class NativeModule extends XposedModule {
     private Field overlayPrivateFlags;
     private Object windowManager;
     private AppCutoutHook appCutoutHook;
+    private HideOuterSystemHook hideOuterSystemHook;
     private InnerRecentsSnapshotHook innerRecentsSnapshotHook;
     private CoverAppCompatHook coverAppCompatHook;
     private CoverBottomGuardPolicy bottomGuardPolicy;
     private CoverInputMethodHook coverInputMethodHook;
+    private volatile Set<String> hideOuterApps = Set.of();
     private RecentsAppAnimation cornerHandoff;
     private StockWidgetStyle widgetStyle;
     /** Set only while the OEM recomputes widget material for a scene with nothing behind the slot (WidgetMaterialPolicy). */
@@ -87,28 +90,26 @@ public final class NativeModule extends XposedModule {
         catch (ReflectiveOperationException | RuntimeException error) { warning("Bottom guard rendering policy unavailable; native overlay retained", error); }
         try { coverInputMethodHook = new CoverInputMethodHook(this, param.getClassLoader()); }
         catch (ReflectiveOperationException | RuntimeException | LinkageError error) { warning("Cover IME selection unavailable; native input method policy retained", error); }
+        try { hideOuterSystemHook = HideOuterSystemHook.install(this, param.getClassLoader()); }
+        catch (Throwable error) { warning("HideOuter system policy unavailable; app-local hooks retained", error); }
     }
 
     @Override public void onPackageReady(PackageReadyParam param) {
         NativeLog.writer = (message, error) -> log(error == null ? Log.INFO : Log.WARN, TAG, message, error);
-        HideOuterApp outerApp = HideOuterApp.find(param.getPackageName());
-        if (outerApp != null) {
-            if (param.isFirstPackage() && HideOuterApp.hasAppCode(param.getApplicationInfo())) {
-                try { new HideOuterHook(outerApp).install(this, param.getClassLoader(), getRemotePreferences(DockConfig.GROUP)); }
-                catch (RuntimeException | LinkageError error) { warning("App layout settings unavailable; using stock layout", error); }
-            }
-            return;
-        }
         if (param.isFirstPackage() && ("com.miui.fliphome".equals(param.getPackageName()) || "com.android.systemui".equals(param.getPackageName())
                 || "com.miui.screenshot".equals(param.getPackageName()) || SogouImeCutout.PACKAGE.equals(param.getPackageName()))) {
             try {
                 preferences = getRemotePreferences(DockConfig.GROUP); currentConfig = DockConfig.read(preferences);
                 String host = param.getPackageName();
+                if ("com.miui.fliphome".equals(host)) hideOuterApps = HideOuterApp.read(preferences);
                 applyPreferences = () -> {
                     DockConfig previous = currentConfig;
                     currentConfig = DockConfig.read(preferences);
                     switch (host) {
-                        case "com.miui.fliphome" -> applyFlipHomePreferences(previous, currentConfig);
+                        case "com.miui.fliphome" -> {
+                            hideOuterApps = HideOuterApp.read(preferences);
+                            applyFlipHomePreferences(previous, currentConfig);
+                        }
                         case "com.android.systemui" -> applySystemUiPreferences(previous, currentConfig);
                         case SogouImeCutout.PACKAGE -> { if (previous.enabled != currentConfig.enabled) SogouImeCutout.refresh(); }
                         // Screenshot reads the latest snapshot at capture time.
@@ -188,10 +189,16 @@ public final class NativeModule extends XposedModule {
         }
         if (!param.isFirstPackage()) return;
         if (!"com.miui.fliphome".equals(param.getPackageName())) {
-            try { CoverImeClient.installIfChosen(this, param.getPackageName()); }
+            String pkg = param.getPackageName();
+            if (HideOuterApp.isSelectable(pkg) && HideOuterApp.hasAppCode(param.getApplicationInfo())) {
+                try { new HideOuterHook(pkg).install(this, param.getClassLoader(), getRemotePreferences(DockConfig.GROUP)); }
+                catch (RuntimeException | LinkageError error) { warning("App layout settings unavailable; using stock layout", error); }
+            }
+            try { CoverImeClient.installIfChosen(this, pkg); }
             catch (ReflectiveOperationException | RuntimeException | LinkageError error) { warning("Cover keyboard layout unavailable; retaining native input", error); }
             return;
         }
+        installFlipHomeSecondEntryBypass(param.getClassLoader());
         CoverRecents.install(this, param.getClassLoader());
         try { NativeNavigation.overview = new LandscapeOverview(this, param.getClassLoader()); }
         catch (ReflectiveOperationException | RuntimeException | LinkageError error) { warning("Integrated landscape overview unavailable; retaining the cover gesture", error); }
@@ -419,6 +426,26 @@ public final class NativeModule extends XposedModule {
         } catch (Throwable error) {
             HostCapabilities.installed("controls", false);
             log(Log.ERROR, TAG, "Unsupported FlipHome version; stock UI kept", error);
+        }
+    }
+
+    private void installFlipHomeSecondEntryBypass(ClassLoader loader) {
+        try {
+            Class<?> action = loader.loadClass("com.miui.fliphome.utils.PerformLaunchAction");
+            Method intercept = action.getDeclaredMethod("onStartIntercept",
+                    UserHandle.class, Intent.class, Bundle.class, View.class);
+            intercept.setAccessible(true);
+            hook(intercept).setPriority(10000).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
+                if (currentConfig.enabled && !hideOuterApps.isEmpty() && chain.getArg(1) instanceof Intent intent) {
+                    ComponentName component = intent.getComponent();
+                    String pkg = component == null ? null : component.getPackageName();
+                    if (pkg != null && hideOuterApps.contains(pkg)) return false;
+                }
+                return chain.proceed();
+            });
+            info("FlipHome second-entry bypass installed");
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            warning("FlipHome second-entry bypass unavailable; stock launch entry retained", error);
         }
     }
 

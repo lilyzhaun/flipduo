@@ -28,7 +28,14 @@ import java.util.concurrent.ConcurrentHashMap;
 final class AppCutoutHook {
     private static final String FULL_SCREEN = "miui.supportFlipFullScreen";
     private static final String WATCH_OVERLAY = "miui.supportFlipWatchOverlayGroupView";
+    private static final String HIDE_OUTER_KEY = "hide_outer_apps";
+    private static final Set<String> HIDE_OUTER_ALLOWED = Set.of(
+            "com.miui.weather2", "com.xiaomi.smarthome", "com.netease.cloudmusic", "com.miui.player",
+            "com.android.calendar", "com.android.contacts", "com.android.deskclock", "com.android.mms",
+            "com.android.soundrecorder", "com.miui.calculator", "com.miui.gallery",
+            "com.sina.weibo", "com.mt.mtxx.mtxx", "com.tencent.news");
     private volatile CutoutAppConfig.Snapshot policy = CutoutAppConfig.Snapshot.EMPTY;
+    private volatile Set<String> hideOuterApps = Set.of();
     // Ordered only on the settings paths. Window callbacks read the immutable snapshot without locking.
     private int displayBoot = -1;
     private long displayTime = -1;
@@ -168,7 +175,9 @@ final class AppCutoutHook {
             boolean forced = snapshot.selected(pkg);
             Integer systemPercent = pkg == null ? null : snapshot.systemScales().get(pkg);
             boolean gallery = snapshot.rustGalleryLayout() && galleryLayout != null && RustGalleryLayout.PACKAGE.equals(pkg);
-            if (forced || systemPercent != null || gallery) {
+            boolean hideOuterScreenType = pkg != null && galleryLayout != null && hideOuterApps.contains(pkg)
+                    && (!RustGalleryLayout.PACKAGE.equals(pkg) || !galleryLayout.isNativeGalleryRecord(record));
+            if (forced || systemPercent != null || gallery || hideOuterScreenType) {
                 Configuration base = displayConfiguration(record);
                 Configuration parent = (Configuration) chain.getArg(0);
                 Configuration resolved = (Configuration) getResolved.invoke(record);
@@ -177,7 +186,7 @@ final class AppCutoutHook {
                 // must not accidentally receive a density override via this activity callback instead.
                 boolean systemCompat = compatScaleAvailable && isSystemApp(record);
                 // Gallery reads the actual display's OEM screen type. Its layout is independent of model-specific pixel sizes.
-                if (base != null && (resize || gallery) && fullscreen(resolved, parent)) {
+                if (base != null && (resize || gallery || hideOuterScreenType) && fullscreen(resolved, parent)) {
                     if (resize) {
                         if (forced) fullAppBounds(resolved, pkg, base, systemCompat ? CutoutAppConfig.SYSTEM_SCALE : snapshot.scaleFor(pkg, noCutout != null));
                         else if (!systemCompat) scaleSystemContent(resolved, parent, systemPercent);
@@ -186,6 +195,9 @@ final class AppCutoutHook {
                         Rect max = galleryLayout.apply(record, resolved, parent, base);
                         if (max != null && reportedConfigurations.add("gallery:regularLayout"))
                             NativeModule.info("Rust Gallery MainActivity override prepared: screenType=0 maxBounds=" + max);
+                    } else if (hideOuterScreenType && galleryLayout.applyScreenType(resolved, parent, base)
+                            && reportedConfigurations.add("hideOuter:" + pkg)) {
+                        NativeModule.info("HideOuter cover screenType override prepared: package=" + pkg + " screenType=0");
                     }
                 }
             }
@@ -209,6 +221,16 @@ final class AppCutoutHook {
                     Configuration activityConfig = (Configuration) getConfiguration.invoke(record);
                     if (cover(base) && fullscreen(activityConfig, activityConfig))
                         fullAppBounds((Configuration) getResolved.invoke(chain.getThisObject()), pkg, base, percent);
+                }
+            }
+            Set<String> outerTargets = hideOuterApps;
+            if (record != null && !processPackages.isEmpty() && galleryLayout != null && !outerTargets.isEmpty()
+                    && processPackages.stream().allMatch(p -> p instanceof String s && outerTargets.contains(s)
+                            && !RustGalleryLayout.PACKAGE.equals(s))) {
+                Configuration base = displayConfiguration(record);
+                Configuration activityConfig = (Configuration) getConfiguration.invoke(record);
+                if (base != null && fullscreen(activityConfig, activityConfig)) {
+                    galleryLayout.applyScreenType((Configuration) getResolved.invoke(chain.getThisObject()), activityConfig, base);
                 }
             }
             return result;
@@ -259,7 +281,8 @@ final class AppCutoutHook {
         preferenceListener = (prefs, key) -> {
             if (key == null || CutoutAppConfig.KEY.equals(key) || CutoutAppConfig.LEGACY_KEY.equals(key)
                     || CutoutAppConfig.SCALES_KEY.equals(key) || CutoutAppConfig.TRUE_FULLSCREEN_KEY.equals(key)
-                    || CutoutAppConfig.SYSTEM_SCALES_KEY.equals(key) || RustGalleryLayout.KEY.equals(key) || "enabled".equals(key)) readPreference();
+                    || CutoutAppConfig.SYSTEM_SCALES_KEY.equals(key) || RustGalleryLayout.KEY.equals(key)
+                    || HIDE_OUTER_KEY.equals(key) || "enabled".equals(key)) readPreference();
         };
         preferences.registerOnSharedPreferenceChangeListener(preferenceListener);
         readPreference();
@@ -437,6 +460,7 @@ final class AppCutoutHook {
 
     private synchronized void readPreference() {
         Map<String, ?> values = preferences.getAll();
+        hideOuterApps = readHideOuterApps(values);
         CutoutAppConfig.Snapshot snapshot = CutoutAppConfig.snapshot(values);
         int boot = values.get(CutoutAppConfig.SYNC_BOOT) instanceof Integer n ? n : -1;
         long time = values.get(CutoutAppConfig.SYNC_TIME) instanceof Long n ? n : -1;
@@ -447,6 +471,18 @@ final class AppCutoutHook {
             displayBoot = boot; displayTime = time;
             publish(snapshot);
         }
+    }
+
+    private static Set<String> readHideOuterApps(Map<String, ?> values) {
+        if (values == null) return Set.of();
+        if (values.containsKey("enabled") && !Boolean.TRUE.equals(values.get("enabled"))) return Set.of();
+        Object raw = values.get(HIDE_OUTER_KEY);
+        if (!(raw instanceof Set<?> set) || set.isEmpty()) return Set.of();
+        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+        for (Object item : set) {
+            if (item instanceof String pkg && HIDE_OUTER_ALLOWED.contains(pkg)) out.add(pkg);
+        }
+        return Set.copyOf(out);
     }
 
     synchronized boolean applyDisplay(CutoutAppConfig.Snapshot snapshot, int boot, long time) {
