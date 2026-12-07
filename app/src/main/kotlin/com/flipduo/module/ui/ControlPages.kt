@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.flipduo.module.ui
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.os.PowerManager
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -32,6 +38,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.flipduo.module.BuildConfig
 import com.flipduo.module.DockPreview
 import com.flipduo.module.CoverGeometry
@@ -98,6 +107,53 @@ private fun Preview(store: ControlsStore, c: Controls, editable: Boolean = false
     toggleSize: (() -> Unit)? = null) {
     val colors = uiColors()
     val active = LocalRouteActive.current
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(active, lifecycle, store, context) {
+        if (!active) return@DisposableEffect onDispose {}
+        var receiver: BroadcastReceiver? = null
+        var lastBattery = Int.MIN_VALUE
+        var lastCharging: Boolean? = null
+        fun start() {
+            if (receiver != null) return
+            store.refreshPreviewStatus(context)
+            val listener = object : BroadcastReceiver() {
+                override fun onReceive(c: Context, intent: Intent) {
+                    if (Intent.ACTION_BATTERY_CHANGED == intent.action) {
+                        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+                        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+                        val percent = if (level < 0) -1 else (level * 100f / maxOf(1, scale)).roundToInt()
+                        val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, 0)
+                        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+                        val unchanged = percent == lastBattery && charging == lastCharging
+                        lastBattery = percent; lastCharging = charging
+                        if (isInitialStickyBroadcast || unchanged) return
+                    }
+                    store.refreshPreviewStatus(context)
+                }
+            }
+            val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED).apply {
+                addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+                addAction(Intent.ACTION_AIRPLANE_MODE_CHANGED)
+            }
+            try {
+                context.applicationContext.registerReceiver(listener, filter, Context.RECEIVER_NOT_EXPORTED)
+                receiver = listener
+            } catch (_: RuntimeException) { /* Ignore preview refresh listener failure; initial pull still ran. */ }
+        }
+        fun stop() {
+            val current = receiver ?: return
+            receiver = null
+            lastBattery = Int.MIN_VALUE; lastCharging = null
+            try { context.applicationContext.unregisterReceiver(current) } catch (_: RuntimeException) {}
+        }
+        val observer = object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) = start()
+            override fun onStop(owner: LifecycleOwner) = stop()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer); stop() }
+    }
     val epoch = if (active) store.previewStatusEpoch.collectAsState() else null
     val config = remember(c) { c.nativeConfig() }
     var rotated by rememberSaveable { mutableStateOf(false) }

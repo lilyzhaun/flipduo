@@ -2,6 +2,7 @@ package com.flipduo.module.ui
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Bundle
 import android.os.Process
 import android.os.SystemClock
 import android.os.UserHandle
@@ -21,6 +22,7 @@ import com.flipduo.module.ClockLines
 import com.flipduo.module.RecentsStyle
 import com.flipduo.module.RuntimeStatus
 import com.flipduo.module.RustGalleryLayout
+import com.flipduo.module.StatusWire
 import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.HookedTarget
 import kotlinx.coroutines.*
@@ -392,6 +394,34 @@ internal class ControlsStore(context: Context, private val scope: CoroutineScope
         })
     }
     fun close() { runtime.unregisterOnSharedPreferenceChangeListener(runtimeListener) }
+    /** Pulls live radio state only while a foreground manager preview is active. */
+    fun refreshPreviewStatus(context: Context) {
+        try { StatusWire.requestPreview(context.applicationContext, ::applyPreviewStatus) }
+        catch (_: RuntimeException) { /* Keep the cached preview snapshot when SystemUI is unavailable. */ }
+    }
+    internal fun applyPreviewStatus(state: Bundle) {
+        var changed = false
+        val editor = runtime.edit()
+        for (key in listOf("battery", "wl", "ml")) {
+            val next = state.getInt(key, -1)
+            val prefKey = "status_$key"
+            if (!runtime.contains(prefKey) || runtime.getInt(prefKey, -1) != next) {
+                editor.putInt(prefKey, next); changed = true
+            }
+        }
+        for (key in listOf("charging", "saver", "wk", "we", "wc", "mk", "sim", "service", "air")) {
+            val next = state.getBoolean(key)
+            val prefKey = "status_$key"
+            if (!runtime.contains(prefKey) || runtime.getBoolean(prefKey, false) != next) {
+                editor.putBoolean(prefKey, next); changed = true
+            }
+        }
+        val rat = state.getString("rat", "") ?: ""
+        if (!runtime.contains("status_rat") || runtime.getString("status_rat", "") != rat) {
+            editor.putString("status_rat", rat); changed = true
+        }
+        if (changed) editor.apply()
+    }
     fun requestSystemScope() {
         val service = FlipDuoApplication.service.value
         if (service == null) { systemScope.value = "请先连接 LSPosed"; return }
