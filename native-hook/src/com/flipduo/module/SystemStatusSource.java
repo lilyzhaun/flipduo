@@ -1,9 +1,11 @@
 package com.flipduo.module;
 
+import android.app.Activity;
 import android.content.*;
 import android.net.*;
 import android.net.wifi.*;
 import android.os.*;
+import android.os.Process;
 import android.provider.Settings;
 import android.telephony.*;
 import android.util.Log;
@@ -21,17 +23,18 @@ final class SystemStatusSource {
     private static long statusTintAt;
     private final Context context;
     private final TrioState state = new TrioState();
+    private final TrioState published = new TrioState();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private TelephonyManager phone;
     private Radio radio;
     private int subId = -1;
     private final RadioTechnology radioTechnology = new RadioTechnology();
     private Method miuiLevel;
-    private BroadcastReceiver systemEvents, requests;
+    private BroadcastReceiver systemEvents, requests, previewRequests;
     private ConnectivityManager.NetworkCallback wifiEvents;
     private SubscriptionManager.OnSubscriptionsChangedListener subscriptions;
-    private boolean systemRegistered, requestsRegistered, wifiRegistered, subscriptionsRegistered, radioRegistered;
-    private boolean closed, ready;
+    private boolean systemRegistered, requestsRegistered, previewRequestsRegistered, wifiRegistered, subscriptionsRegistered, radioRegistered;
+    private boolean closed, ready, publishedOnce, forcePublish;
     private boolean tintPending;
     private final Choreographer.FrameCallback publishTint = frameTime -> {
         tintPending = false;
@@ -40,6 +43,11 @@ final class SystemStatusSource {
     };
     private String lastDescription = "";
     private final Runnable publish = () -> {
+        boolean forced = forcePublish;
+        forcePublish = false;
+        if (!forced && publishedOnce && published.sameRadio(state)) return;
+        published.copyRadioFrom(state);
+        publishedOnce = true;
         state.statusTint = statusTint; state.statusTintDisplay = statusTintDisplay;
         state.statusTintKnown = statusTintDisplay >= 0;
         state.statusTintAt = statusTintAt;
@@ -48,7 +56,6 @@ final class SystemStatusSource {
                 + " registered=" + radioTechnology.serviceNetwork + " data=" + radioTechnology.dataNetwork;
         if (!description.equals(lastDescription)) { NativeModule.info("SystemUI state " + description); lastDescription = description; }
         context().sendBroadcast(StatusWire.encode(state), StatusWire.PERMISSION);
-        RuntimeReport.state(context(), state);
     };
     private Context context() { return context; }
 
@@ -117,10 +124,26 @@ final class SystemStatusSource {
         context.registerReceiver(systemEvents, systemFilter(), null, handler, Context.RECEIVER_EXPORTED);
         systemRegistered = true;
         requests = new BroadcastReceiver() {
-            @Override public void onReceive(Context c, Intent i) { changed(); }
+            @Override public void onReceive(Context c, Intent i) { forcePublish = true; changed(); }
         };
         context.registerReceiver(requests, new IntentFilter(StatusWire.REQUEST), StatusWire.PERMISSION, handler, Context.RECEIVER_EXPORTED);
         requestsRegistered = true;
+        previewRequests = new BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent i) {
+                if (closed || !StatusWire.isTrustedPreviewRequest(i, getSentFromPackage(), getSentFromUid(), Process.myUserHandle())) return;
+                if (isOrderedBroadcast()) {
+                    setResultCode(Activity.RESULT_OK);
+                    setResultExtras(StatusWire.encode(state).getExtras());
+                }
+            }
+        };
+        try {
+            context.registerReceiver(previewRequests, new IntentFilter(StatusWire.PREVIEW_REQUEST),
+                    AppDisplaySync.PERMISSION, handler, Context.RECEIVER_EXPORTED);
+            previewRequestsRegistered = true;
+        } catch (RuntimeException error) {
+            NativeModule.warning("On-demand preview status unavailable; live cover status unchanged", error);
+        }
         ConnectivityManager cm = context.getSystemService(ConnectivityManager.class);
         wifiEvents = new ConnectivityManager.NetworkCallback() {
                     @Override public void onCapabilitiesChanged(Network n, NetworkCapabilities caps) { wifi(); changed(); }
@@ -140,10 +163,11 @@ final class SystemStatusSource {
         Choreographer.getInstance().removeFrameCallback(publishTint); tintPending = false;
         if (systemRegistered) cleanup(() -> context.unregisterReceiver(systemEvents));
         if (requestsRegistered) cleanup(() -> context.unregisterReceiver(requests));
+        if (previewRequestsRegistered) cleanup(() -> context.unregisterReceiver(previewRequests));
         if (wifiRegistered) cleanup(() -> context.getSystemService(ConnectivityManager.class).unregisterNetworkCallback(wifiEvents));
         if (subscriptionsRegistered) cleanup(() -> context.getSystemService(SubscriptionManager.class).removeOnSubscriptionsChangedListener(subscriptions));
         if (radioRegistered && phone != null && radio != null) cleanup(() -> phone.unregisterTelephonyCallback(radio));
-        systemRegistered = requestsRegistered = wifiRegistered = subscriptionsRegistered = radioRegistered = false;
+        systemRegistered = requestsRegistered = previewRequestsRegistered = wifiRegistered = subscriptionsRegistered = radioRegistered = false;
         phone = null; radio = null;
     }
 

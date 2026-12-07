@@ -116,7 +116,6 @@ final class NativeDock extends ViewGroup {
             if (!tintOnly) {
                 if (!receivedSystemState) NativeLog.info("SystemUI status received; centre=" + state.centre() + " signal=" + state.mobileLevel);
                 receivedSystemState = true; header.updateDescription(); updateTimers();
-                RuntimeReport.state(getContext().getApplicationContext(), state);
             }
             header.invalidate();
         }

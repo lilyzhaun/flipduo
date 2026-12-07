@@ -1,12 +1,45 @@
 package com.flipduo.module;
 
+import android.app.Activity;
+import android.app.BroadcastOptions;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.os.Bundle;
+import android.os.UserHandle;
+import java.util.function.Consumer;
 
-final class StatusWire {
+public final class StatusWire {
+    private static final String APP = "com.flipduo.module";
     static final String ACTION = "com.flipduo.module.NATIVE_STATUS";
     static final String REQUEST = "com.flipduo.module.REQUEST_STATUS";
+    static final String PREVIEW_REQUEST = "com.flipduo.module.PREVIEW_STATUS_REQUEST";
     static final String TINT = "com.flipduo.module.NATIVE_TINT";
     static final String PERMISSION = "android.permission.INJECT_EVENTS";
+
+    /** Pulls the latest real radio state on demand while a manager preview is active, never waking the app in background. */
+    public static void requestPreview(Context context, Consumer<Bundle> onState) {
+        Intent intent = new Intent(PREVIEW_REQUEST)
+                .setPackage("com.android.systemui")
+                .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY);
+        context.sendOrderedBroadcast(intent, PERMISSION,
+                BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle(),
+                new BroadcastReceiver() {
+                    @Override public void onReceive(Context c, Intent result) {
+                        if (getResultCode() == Activity.RESULT_OK) {
+                            Bundle extras = getResultExtras(false);
+                            if (extras != null) onState.accept(extras);
+                        }
+                    }
+                }, null, Activity.RESULT_CANCELED, null, null);
+    }
+
+    static boolean isTrustedPreviewRequest(Intent intent, String senderPackage, int senderUid, UserHandle hostUser) {
+        return intent != null && PREVIEW_REQUEST.equals(intent.getAction())
+                && "com.android.systemui".equals(intent.getPackage())
+                && APP.equals(senderPackage) && senderUid >= 0
+                && hostUser != null && hostUser.equals(UserHandle.getUserHandleForUid(senderUid));
+    }
     static Intent encode(TrioState s) {
         return new Intent(ACTION).setPackage("com.miui.fliphome")
                 .putExtra("battery", s.battery).putExtra("charging", s.charging).putExtra("saver", s.saver)

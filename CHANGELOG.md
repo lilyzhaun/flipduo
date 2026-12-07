@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.55
+
+Changes since 0.7.54:
+
+- **Stop repeated background wakeups:** System UI and FlipHome no longer push cover radio status into FlipDuo's `RuntimeProvider` in the background. Live preview radio state is now requested on demand only while the manager preview is active in the foreground, and System UI skips redundant status broadcasts when no displayed battery, Wi-Fi, or cellular field has changed.
+
+Reload FlipHome and System UI after updating from 0.7.54. The 0.7.55 fix was accepted by the user on MIX Flip 2 / HyperOS 4. The on-demand request path uses standard ordered broadcasts and existing permissions; the MIX Flip / HyperOS 3 and MIX Flip 2 / HyperOS 3 targets have not been tested on devices for this update.
+
 ## 0.7.54
 
 Changes since 0.7.50:
