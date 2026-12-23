@@ -9,7 +9,7 @@ internal enum class SettingsPanel(val title: String, val summary: String) {
     NAVIGATION("控制区动作", "三合一与时钟点按、导航键长按"),
     FEEDBACK("触感与动画", "控件反馈与过渡时长"),
     SCREENSHOTS("外屏截图", "带壳截图与截图作用域"),
-    COMPATIBILITY("兼容设置", "内屏最近任务与系统框架");
+    COMPATIBILITY("兼容设置", "指南针、内屏最近任务与系统框架");
 
     val route: String get() = "settings_$name"
 }

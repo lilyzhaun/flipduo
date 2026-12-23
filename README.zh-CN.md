@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-FlipDuo 是面向小米 MIX Flip 系列外屏的 LSPosed 模块及配套设置应用。本仓库提供 **0.7.54（222）** 的公开生产源码与必要构建文件，应用现有界面文案保留。
+FlipDuo 是面向小米 MIX Flip 系列外屏的 LSPosed 模块及配套设置应用。本仓库提供 **0.7.63（231）** 的公开生产源码与必要构建文件，应用现有界面文案保留。
 
 ## 功能
 
@@ -18,6 +18,7 @@ FlipDuo 是面向小米 MIX Flip 系列外屏的 LSPosed 模块及配套设置�
 - 外屏控制中心的音量／亮度长按可打开避让镜头的原生详情，另有独立开关修正转回竖屏后的卡片偏移。
 - 可命名的本机外观方案；应用侧圆角可单独关闭横屏效果、保留竖屏效果。
 - 合盖可沿用内屏键盘，也可按用户单独指定外屏键盘。可为多款第三方键盘分别开启镜头避让，并调整两个竖屏方向的键区比例。
+- 修正外屏倒置时小米指南针方向颠倒的问题，去除搜狗默认浅色键盘在镜头下方的白弧。
 - 可选重启截图、搜狗输入法小米版、外屏桌面和系统界面，由用户确认后通过Root执行。
 - 关于页提供仓库入口，获取更新可选择蓝奏云或最新GitHub Release。
 
@@ -91,14 +92,18 @@ app/build/outputs/apk/release/app-release-unsigned.apk
 
 ## 对应版本源码
 
-**0.7.54（222）** 对应[完整源码标签 `v0.7.54`](https://github.com/lilyzhaun/flipduo/tree/v0.7.54)。自 0.7.50 起的变更见[更新日志](CHANGELOG.md#0754)，签名 APK 见[本版 Release](https://github.com/lilyzhaun/flipduo/releases/tag/v0.7.54)。从 0.7.50 升级后，请重新加载外屏桌面（FlipHome）和系统界面（SystemUI）。
+**0.7.63（231）**：[完整源码](https://github.com/lilyzhaun/flipduo/tree/v0.7.63) · [自 0.7.56 起的更新](CHANGELOG.md#0763) · [签名 APK](https://github.com/lilyzhaun/flipduo/releases/tag/v0.7.63)。
+
+小米指南针支持 16.2.7.1 和 17.1.7.1。在「设置 → 兼容设置 → 外屏指南针方向修复」授权指南针作用域，完全退出并重新打开指南针。修复随 FlipDuo 总开关启停，仅在外屏倒置 180° 时生效。
+
+使用搜狗时，请确认已在 LSPosed 中为 FlipDuo 勾选「搜狗输入法小米版」，再从「首页 → 快速重启」仅勾选该输入法并确认。白弧修复已在 MIX Flip 2／HyperOS 4 上获得用户确认。两款 HyperOS 3 目标仅做了 ROM 核对，其原厂浅色键盘的凹口已透明。
 
 查阅旧版 0.7.9（177）请使用 [`v0.7.9-full`](https://github.com/lilyzhaun/flipduo/releases/tag/v0.7.9-full)；较早的 `v0.7.9` 标签只包含在 0.7.4 上补入的通知修复。
 
 升级时使用覆盖安装以保留应用设置。通过ADB安装时，明确使用非增量方式：
 
 ```sh
-adb install --no-incremental -r flipduo-0.7.54.apk
+adb install --no-incremental -r flipduo-0.7.63.apk
 ```
 
 公开构建配置移除了私有仪器测试依赖和本机SDK路径，提供构建该版本所需的生产源码；它不承诺逐字节复现发布者签名后的APK。

@@ -9,6 +9,7 @@
         <ignore path="native-hook/src/com/flipduo/module/HideOuterSystemHook.java" />
         <ignore path="native-hook/src/com/flipduo/module/MiniWindowBridge.java" />
         <ignore path="native-hook/src/com/flipduo/module/NativeModule.java" />
+        <ignore path="native-hook/src/com/flipduo/module/SystemUiHost.java" />
         <ignore path="native-hook/src/com/flipduo/module/NativeNavigation.java" />
         <ignore path="native-hook/src/com/flipduo/module/PreviousApp.java" />
     </issue>

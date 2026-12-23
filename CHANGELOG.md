@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.63
+
+Changes since 0.7.56:
+
+- **Xiaomi Compass:** On the cover screen, turning the phone upside down now adjusts the dial, heading and direction label together, including when app scaling is enabled. Supports Compass 16.2.7.1 and 17.1.7.1.
+- **Sogou Input Method for Xiaomi:** Fixed the white arc under the camera on the default light keyboard after a Sogou hot update. Key positions and touch targets are unchanged.
+
+Update in place to keep your settings. Grant Xiaomi Compass access under **Settings → Compatibility → Cover compass direction fix**, then fully close and reopen Compass. For Sogou, enable its LSPosed scope and restart just the keyboard using **Home → Quick restart**.
+
 ## 0.7.56
 
 Changes since 0.7.55:

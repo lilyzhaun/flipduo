@@ -1,7 +1,6 @@
 package com.flipduo.module;
 
 import android.graphics.drawable.Drawable;
-import android.app.Application;
 import android.content.*;
 import android.hardware.display.DisplayManager;
 import android.os.*;
@@ -17,7 +16,6 @@ import java.lang.ref.WeakReference;
 import java.lang.reflect.*;
 import java.util.*;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.function.BooleanSupplier;
 
 /** Injects children into Xiaomi's existing widget window. Never creates a window. */
 public final class NativeModule extends XposedModule {
@@ -25,8 +23,6 @@ public final class NativeModule extends XposedModule {
     private static final String VIEW_TAG = "flipduo.native.controls";
     private static volatile DockConfig currentConfig = new DockConfig();
     static DockConfig config() { return currentConfig; }
-    /** SystemUI Application after startup; only used for the fallback receipt. */
-    private static volatile Context systemUiApp;
     private SharedPreferences preferences;
     private SharedPreferences.OnSharedPreferenceChangeListener preferenceListener;
     private Runnable applyPreferences;
@@ -110,7 +106,7 @@ public final class NativeModule extends XposedModule {
                             hideOuterApps = HideOuterApp.read(preferences);
                             applyFlipHomePreferences(previous, currentConfig);
                         }
-                        case "com.android.systemui" -> applySystemUiPreferences(previous, currentConfig);
+                        case "com.android.systemui" -> SystemUiHost.refresh(previous, currentConfig);
                         case SogouImeCutout.PACKAGE -> { if (previous.enabled != currentConfig.enabled) SogouImeCutout.refresh(); }
                         // Screenshot reads the latest snapshot at capture time.
                     }
@@ -130,64 +126,17 @@ public final class NativeModule extends XposedModule {
             return;
         }
         if (param.isFirstPackage() && "com.android.systemui".equals(param.getPackageName())) {
-            // Receipt capability levels only record what happened; they never change install order or fallbacks.
-            try { BlurFillSource.install(this, param.getClassLoader()); HostCapabilities.installed("blur_source", true); }
-            catch (ReflectiveOperationException | RuntimeException | LinkageError error) { HostCapabilities.installed("blur_source", false); warning("Live blur-fill unavailable; native controls retained", error); }
-            try { CoverCameraShortcutPolicy.install(this, param.getClassLoader()); HostCapabilities.installed("camera_shortcut", true); HostCapabilities.started("camera_shortcut"); }
-            catch (ReflectiveOperationException | RuntimeException | LinkageError error) { HostCapabilities.installed("camera_shortcut", false); warning("Cover camera shortcut policy unavailable; native shortcut retained", error); }
-            try { ControlCenterLandscape.install(this, param.getClassLoader()); HostCapabilities.installed("control_center", true); HostCapabilities.started("control_center"); }
-            catch (ReflectiveOperationException | RuntimeException | LinkageError error) { HostCapabilities.installed("control_center", false); warning("Cover control-center adaptation unavailable; native panel retained", error); }
-            try { CameraStatusSource.install(this, param.getClassLoader()); HostCapabilities.installed("camera_status", true); }
-            catch (ReflectiveOperationException | RuntimeException | LinkageError error) { HostCapabilities.installed("camera_status", false); warning("Camera icon binding callbacks unavailable; collection snapshots retained", error); }
-            try { FocusEventBridge.install(this, param.getClassLoader()); HostCapabilities.installed("event_bridge", true); }
-            catch (ReflectiveOperationException | RuntimeException | LinkageError error) { HostCapabilities.installed("event_bridge", false); warning("Native focus integration unavailable; original reminders retained", error); }
-            try { MiniWindowBridge.install(this, param.getClassLoader()); HostCapabilities.installed("mini_window", true); HostCapabilities.started("mini_window"); }
-            catch (ReflectiveOperationException | RuntimeException | LinkageError error) { HostCapabilities.installed("mini_window", false); warning("Native mini window slot unavailable; long-pressed recents is ignored", error); }
-            try { CoverStatusPolicy.install(this, param.getClassLoader()); HostCapabilities.installed("status_bar", true); }
-            catch (Throwable error) { HostCapabilities.installed("status_bar", false); warning("Cover statusbar policy unavailable; status source and tools kept", error); }
-            try { CoverNotificationLayout.install(this, param.getClassLoader()); }
-            catch (ReflectiveOperationException | RuntimeException | LinkageError error) { warning("Cover notification layout unavailable; native shade retained", error); }
-            try { CoverNotificationLongPress.install(this, param.getClassLoader()); }
-            catch (ReflectiveOperationException | RuntimeException | LinkageError error) { warning("Cover notification long-press menu unavailable; native interaction retained", error); }
-            try { CoverBiometricPrompt.install(this, param.getClassLoader()); }
-            catch (ReflectiveOperationException | RuntimeException | LinkageError error) { warning("Cover biometric prompt unavailable; native policy retained", error); }
-            try { CoverNotificationScroll.install(this, param.getClassLoader()); }
-            catch (ReflectiveOperationException | RuntimeException | LinkageError error) { warning("Cover notification scroll repair unavailable; native interaction retained", error); }
-            try { CoverLandscapeShade.installNotifications(this, param.getClassLoader()); }
-            catch (ReflectiveOperationException | RuntimeException | LinkageError error) { warning("Cover landscape notification interaction unavailable", error); }
-            try { CoverLandscapeDismiss.install(this, param.getClassLoader()); }
-            catch (ReflectiveOperationException | RuntimeException | LinkageError error) { warning("Cover landscape notification clear-button layout unavailable", error); }
-            try { CoverNotificationClock.install(this, param.getClassLoader()); }
-            catch (ReflectiveOperationException | RuntimeException | LinkageError error) { warning("Cover notification clock reflow unavailable; native clock retained", error); }
-            try { CoverBellShadeReturn.install(this, param.getClassLoader()); }
-            catch (ReflectiveOperationException | RuntimeException | LinkageError error) { warning("Cover bell return unavailable; native shade retained", error); }
-            try {
-                // HyperOS 4 does not expose the AOSP SystemUIApplication class name.
-                hook(Application.class.getDeclaredMethod("attach", Context.class)).intercept(chain -> {
-                    Object result = chain.proceed();
-                    Application application = (Application) chain.getThisObject();
-                    if (!"com.android.systemui".equals(application.getPackageName())) return result;
-                    // Run after handleBindApplication finishes onCreate, independent of the OEM Application class or Instrumentation.
-                    new Handler(Looper.getMainLooper()).post(() -> {
-                        startSystemUi("blur_source", () -> { BlurFillSource.start(application); return true; });
-                        // The status source retries on its own handler; it reports readiness only after registration.
-                        try { SystemStatusSource.start(application); }
-                        catch (RuntimeException | LinkageError error) { HostCapabilities.startFailed("status_source"); warning("SystemUI status source startup failed", error); }
-                        startSystemUi("tools", () -> { SystemTools.start(application); return true; });
-                        startSystemUi("status_bar", () -> { CoverStatusPolicy.start(application); return true; });
-                        startSystemUi("event_bridge", () -> FocusEventBridge.start(application));
-                        startSystemUi("camera_status", () -> { CameraStatusSource.start(application); return true; });
-                        systemUiApp = application;
-                        // CoverStatusPolicy normally sends the receipt; without it, still report so optional failures are visible.
-                        reportSystemUiFallback();
-                    });
-                    return result;
-                });
-                log(Log.INFO, TAG, "Universal SystemUI application entry hooked");
-            } catch (Throwable error) { log(Log.ERROR, TAG, "Cannot install SystemUI state hook", error); }
+            SystemUiHost.install(this, param.getClassLoader());
             return;
         }
         if (!param.isFirstPackage()) return;
+        if (CoverCompass.PACKAGE.equals(param.getPackageName())) {
+            try { CoverCompass.install(this, param.getClassLoader(), getRemotePreferences(DockConfig.GROUP)); }
+            catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+                warning("Cover Compass compatibility unavailable; original direction retained", error);
+            }
+            return;
+        }
         if (!"com.miui.fliphome".equals(param.getPackageName())) {
             String pkg = param.getPackageName();
             if (HideOuterApp.isSelectable(pkg) && HideOuterApp.hasAppCode(param.getApplicationInfo())) {
@@ -449,10 +398,6 @@ public final class NativeModule extends XposedModule {
         }
     }
 
-    private static void startSystemUi(String id, BooleanSupplier start) {
-        HostCapabilities.start(id, start, error -> warning("SystemUI startup failed: " + id, error));
-    }
-
     private void applyFlipHomePreferences(DockConfig before, DockConfig after) {
         boolean master = before.enabled != after.enabled;
         CoverRecents.refresh(before, after);
@@ -474,27 +419,6 @@ public final class NativeModule extends XposedModule {
                 reportFlipHome(root); // A revision still gets its receipt when no window work is needed.
             } catch (Exception error) { warning("Layout preferences could not be applied", error); }
         }
-    }
-
-    private static void applySystemUiPreferences(DockConfig before, DockConfig after) {
-        boolean master = before.enabled != after.enabled;
-        boolean landscape = before.landscapeCompat != after.landscapeCompat;
-        boolean status = master || landscape || before.hideStatus != after.hideStatus || before.statusBarHeight != after.statusBarHeight;
-        if (master || before.hideCoverCamera != after.hideCoverCamera) CoverCameraShortcutPolicy.refresh();
-        if (master || before.background != after.background) BlurFillSource.refresh();
-        if (master || landscape || before.eventIsland != after.eventIsland) FocusEventBridge.refresh();
-        if (status || before.fixControlCenterRotation != after.fixControlCenterRotation) ControlCenterLandscape.refresh();
-        if (master || before.coverNotificationLongPress != after.coverNotificationLongPress) {
-            CoverSliderLongPress.refresh();
-            CoverControlCenterDetail.refresh();
-        }
-        if (status) CoverStatusPolicy.refresh(); // Includes notification insets, clock, and the receipt.
-        else {
-            if (before.notificationFullscreen != after.notificationFullscreen || before.coverNotificationLongPress != after.coverNotificationLongPress)
-                CoverNotificationLayout.refresh();
-            CoverStatusPolicy.report();
-        }
-        reportSystemUiFallback();
     }
 
     private void mount(ViewGroup root) throws Exception {
@@ -545,11 +469,6 @@ public final class NativeModule extends XposedModule {
             if (root.isAttachedToWindow()) reportFlipHome(root);
         }
         catch (Exception | LinkageError cleanup) { failure.addSuppressed(cleanup); }
-    }
-
-    private static void reportSystemUiFallback() {
-        Context app = systemUiApp;
-        if (app != null && !CoverStatusPolicy.reporting()) RuntimeReport.applied(app, "systemui", currentConfig);
     }
 
     /** FlipHome receipt with the controls ownership at this moment; still a one-off report, not a poll. */
