@@ -4,7 +4,7 @@
 
 FlipDuo is an LSPosed module and companion settings app for the cover screens of Xiaomi MIX Flip devices.
 
-This repository contains the public production source and build files for **0.7.54 (222)**. The app's existing interface text is preserved in its original language.
+This repository contains the public production source and build files for **0.7.63 (231)**. The app's existing interface text is preserved in its original language.
 
 ## Features
 
@@ -20,6 +20,7 @@ This repository contains the public production source and build files for **0.7.
 - Native cover Control Center actions and camera-safe detail panels for volume and brightness. An independent option corrects card placement after rotating back to portrait.
 - Named local appearance presets and an option to keep app-side rounding in portrait only.
 - Keep the inner-screen keyboard when folding or choose a cover keyboard per user. Optional per-keyboard camera clearance and scale controls accommodate both portrait orientations.
+- Correct upside-down headings in Xiaomi Compass and remove the white arc under the camera on the default light Sogou keyboard.
 - Selectable quick restart for Screenshot, Sogou Input Method for Xiaomi, FlipHome, and System UI, using root access only after confirmation.
 - Repository access and a choice of Lanzou Cloud or the latest GitHub Release from the About page.
 
@@ -97,14 +98,18 @@ The public source distribution does not include private signing material, test s
 
 ## Source releases
 
-For **0.7.54 (222)**, use the [complete source tag, `v0.7.54`](https://github.com/lilyzhaun/flipduo/tree/v0.7.54). See the [changelog](CHANGELOG.md#0754) for changes since 0.7.50 and the [release](https://github.com/lilyzhaun/flipduo/releases/tag/v0.7.54) for the signed APK. When updating from 0.7.50, reload FlipHome and System UI to load the updated cover control, notification scroll, and biometric prompt changes.
+**0.7.63 (231)**: [complete source](https://github.com/lilyzhaun/flipduo/tree/v0.7.63) · [changes since 0.7.56](CHANGELOG.md#0763) · [signed APK](https://github.com/lilyzhaun/flipduo/releases/tag/v0.7.63).
+
+For Xiaomi Compass 16.2.7.1 or 17.1.7.1, grant the Compass scope under **Settings → Compatibility → Cover compass direction fix** (设置 → 兼容设置 → 外屏指南针方向修复). Fully close and reopen Compass. The fix follows FlipDuo's master switch and applies only when the cover screen is rotated 180°.
+
+For Sogou, make sure **Sogou Input Method for Xiaomi** is enabled in FlipDuo's LSPosed scope. In **Home → Quick restart**, select only that keyboard and confirm. The white arc fix was confirmed on MIX Flip 2 with HyperOS 4. Both HyperOS 3 targets were checked against their ROMs; their stock light keyboards already have a transparent cutout.
 
 For the older 0.7.9 (177) APK, use [`v0.7.9-full`](https://github.com/lilyzhaun/flipduo/releases/tag/v0.7.9-full). The earlier `v0.7.9` tag contains only the notification fix on top of 0.7.4.
 
 Update in place to retain app settings. For ADB installation, explicitly use the non-incremental path:
 
 ```sh
-adb install --no-incremental -r flipduo-0.7.54.apk
+adb install --no-incremental -r flipduo-0.7.63.apk
 ```
 
 The public build configuration omits private instrumentation-test dependencies and local SDK paths. It contains the production sources needed to build this version, rather than a byte-for-byte reproduction of a publisher-signed APK.
