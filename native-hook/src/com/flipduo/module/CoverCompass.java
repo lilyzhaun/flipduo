@@ -12,14 +12,14 @@ import io.github.libxposed.api.XposedInterface;
 import java.lang.reflect.Method;
 import java.lang.reflect.Field;
 
-/** Xiaomi Compass 16.2.7.1 / 17.1.7.1 omit display rotation on ruyi/bixi.
+/** Xiaomi Compass 16.x / 17.x: the 16.2.7.1 and 17.1.7.1 builds omit display rotation on ruyi/bixi.
  * Correct the shared dial/text input only on the reversed cover. Remove when the OEM fixes these paths.
  * No sensor data, level readings, device identity or display configuration is changed.
  */
 final class CoverCompass implements SharedPreferences.OnSharedPreferenceChangeListener {
     static final String PACKAGE = "com.miui.compass";
     private volatile boolean enabled;
-    private long version;
+    private Boolean versionSupported;
     private final Method screenType, displayRotation;
     private final Field windowConfiguration;
     private int lastType = Integer.MIN_VALUE, lastRotation = Integer.MIN_VALUE;
@@ -66,24 +66,23 @@ final class CoverCompass implements SharedPreferences.OnSharedPreferenceChangeLi
             // never from the previously corrected view value; 180 -> 0 restores on the next sample.
             return chain.proceed(new Object[]{(directionValue + 180f) % 360f});
         });
-        NativeLog.info("v230 Cover Compass direction hook installed; attached-window configuration checks apply");
+        NativeLog.info("v232 Cover Compass direction hook installed; attached-window configuration checks apply");
     }
 
     private boolean supportedVersion(View view) throws PackageManager.NameNotFoundException {
-        if (version == 0) {
-            version = view.getContext().getPackageManager().getPackageInfo(PACKAGE, 0).getLongVersionCode();
-            NativeLog.info("Cover Compass version=" + version + " supported=" + supported(version));
+        if (versionSupported == null) {
+            String version = view.getContext().getPackageManager().getPackageInfo(PACKAGE, 0).versionName;
+            versionSupported = version != null && version.matches("(16|17)\\.[0-9].*");
+            NativeLog.info("Cover Compass version=" + version + " supported=" + versionSupported);
         }
-        return supported(version);
+        return versionSupported;
     }
 
     private void report(int type, int rotation, boolean applied) {
         if (type == lastType && rotation == lastRotation && applied == lastApplied) return;
         lastType = type; lastRotation = rotation; lastApplied = applied;
-        NativeLog.info("v230 Compass direction screenType=" + type + " rotation=" + rotation + " applied=" + applied);
+        NativeLog.info("v232 Compass direction screenType=" + type + " rotation=" + rotation + " applied=" + applied);
     }
-
-    private static boolean supported(long version) { return version == 1602071L || version == 1701071L; }
 
     @Override public void onSharedPreferenceChanged(SharedPreferences prefs, String key) {
         if (key == null || "enabled".equals(key)) enabled = prefs.getBoolean("enabled", true);
