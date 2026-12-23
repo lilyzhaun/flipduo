@@ -221,7 +221,7 @@ internal fun SettingsPage(store: ControlsStore, c: Controls, appearance: () -> U
         item { Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
             val compassScope by store.compassScope.collectAsState()
             ArrowPreference(title = "外屏指南针方向修复",
-                summary = "修正外屏倒置时的表盘、度数和方位文字，随模块总开关启停。支持小米指南针 16.2.7.1、17.1.7.1。\n$compassScope",
+                summary = "适用于小米指南针 16.x、17.x。外屏倒置时同步修正表盘、度数和方位文字，随模块总开关启停。\n$compassScope",
                 onClick = store::requestCompassScope)
         } }
         item { SmallTitle("输入法") }

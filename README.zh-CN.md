@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-FlipDuo 是面向小米 MIX Flip 系列外屏的 LSPosed 模块及配套设置应用。本仓库提供 **0.7.63（231）** 的公开生产源码与必要构建文件，应用现有界面文案保留。
+FlipDuo 是面向小米 MIX Flip 系列外屏的 LSPosed 模块及配套设置应用。本仓库提供 **0.7.64（232）** 的公开生产源码与必要构建文件，应用现有界面文案保留。
 
 ## 功能
 
@@ -92,9 +92,11 @@ app/build/outputs/apk/release/app-release-unsigned.apk
 
 ## 对应版本源码
 
-**0.7.63（231）**：[完整源码](https://github.com/lilyzhaun/flipduo/tree/v0.7.63) · [自 0.7.56 起的更新](CHANGELOG.md#0763) · [签名 APK](https://github.com/lilyzhaun/flipduo/releases/tag/v0.7.63)。
+**0.7.64（232）**：[完整源码](https://github.com/lilyzhaun/flipduo/tree/v0.7.64) · [自 0.7.63 起的更新](CHANGELOG.md#0764) · [签名 APK](https://github.com/lilyzhaun/flipduo/releases/tag/v0.7.64)。
 
-小米指南针支持 16.2.7.1 和 17.1.7.1。在「设置 → 兼容设置 → 外屏指南针方向修复」授权指南针作用域，完全退出并重新打开指南针。修复随 FlipDuo 总开关启停，仅在外屏倒置 180° 时生效。
+外屏方向修复适用于小米指南针 16.x 和 17.x 中接口兼容的版本，随 FlipDuo 总开关启停，仅在外屏倒置 180° 时生效。首次使用请在「设置 → 兼容设置 → 外屏指南针方向修复」授权指南针作用域。已授权的用户更新后只需完全退出并重新打开指南针。
+
+已核对的原厂版本为 16.2.7.1 和 17.1.7.1。如果新版指南针已自行修正方向，启用后反而出现倒置，可在 LSPosed 中取消 FlipDuo 的小米指南针作用域，再重新打开指南针。
 
 使用搜狗时，请确认已在 LSPosed 中为 FlipDuo 勾选「搜狗输入法小米版」，再从「首页 → 快速重启」仅勾选该输入法并确认。白弧修复已在 MIX Flip 2／HyperOS 4 上获得用户确认。两款 HyperOS 3 目标仅做了 ROM 核对，其原厂浅色键盘的凹口已透明。
 
@@ -103,7 +105,7 @@ app/build/outputs/apk/release/app-release-unsigned.apk
 升级时使用覆盖安装以保留应用设置。通过ADB安装时，明确使用非增量方式：
 
 ```sh
-adb install --no-incremental -r flipduo-0.7.63.apk
+adb install --no-incremental -r flipduo-0.7.64.apk
 ```
 
 公开构建配置移除了私有仪器测试依赖和本机SDK路径，提供构建该版本所需的生产源码；它不承诺逐字节复现发布者签名后的APK。

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.64
+
+Changes since 0.7.63:
+
+- **Xiaomi Compass:** The 180° cover-screen correction now applies to compatible 16.x and 17.x releases. If Compass already has LSPosed access, fully close and reopen it after updating FlipDuo.
+
 ## 0.7.63
 
 Changes since 0.7.56:
