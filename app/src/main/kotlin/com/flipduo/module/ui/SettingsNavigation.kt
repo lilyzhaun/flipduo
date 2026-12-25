@@ -5,7 +5,7 @@ internal enum class SettingsPanel(val title: String, val summary: String) {
     BEHAVIOR("外屏行为", "事件岛、横屏与状态栏"),
     DESKTOP("外屏桌面", "桌面列数、无字模式与桌面操作"),
     HIDE_OUTER("隐藏外屏状态", "让所选系统应用使用普通布局"),
-    INPUT_METHOD("外屏输入法", "键盘选择、外屏比例与镜头避让"),
+    INPUT_METHOD("外屏输入法", "合盖键盘、各键盘比例与镜头避让"),
     NAVIGATION("控制区动作", "三合一与时钟点按、导航键长按"),
     FEEDBACK("触感与动画", "控件反馈与过渡时长"),
     SCREENSHOTS("外屏截图", "带壳截图与截图作用域"),

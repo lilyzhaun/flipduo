@@ -4,7 +4,7 @@
 
 FlipDuo is an LSPosed module and companion settings app for the cover screens of Xiaomi MIX Flip devices.
 
-This repository contains the public production source and build files for **0.7.64 (232)**. The app's existing interface text is preserved in its original language.
+This repository contains the public production source and build files for **0.7.67 (235)**. The app's existing interface text is preserved in its original language.
 
 ## Features
 
@@ -19,7 +19,7 @@ This repository contains the public production source and build files for **0.7.
 - Optional full-width notifications, native long-press menus in the unlocked cover notification shade, optional cover fingerprint and face verification prompts on HyperOS 4, and framed cover-screen screenshots.
 - Native cover Control Center actions and camera-safe detail panels for volume and brightness. An independent option corrects card placement after rotating back to portrait.
 - Named local appearance presets and an option to keep app-side rounding in portrait only.
-- Keep the inner-screen keyboard when folding or choose a cover keyboard per user. Optional per-keyboard camera clearance and scale controls accommodate both portrait orientations.
+- Keep the inner-screen keyboard when folding or choose a cover keyboard per user. Optional camera clearance and independent scale controls are stored per input service for both portrait orientations. Doubao 1.5.11 also keeps its pinyin and candidate rows inside the scaled candidate area after typing or rotating.
 - Correct upside-down headings in Xiaomi Compass and remove the white arc under the camera on the default light Sogou keyboard.
 - Selectable quick restart for Screenshot, Sogou Input Method for Xiaomi, FlipHome, and System UI, using root access only after confirmation.
 - Repository access and a choice of Lanzou Cloud or the latest GitHub Release from the About page.
@@ -48,7 +48,7 @@ Framed screenshots support the verified Screenshot 1.6.3.44 and 1.6.3.47 pipelin
 
 Quick-restart result reporting uses a file-reading API available at the app's minimum Android API level (35). The status screen distinguishes a host that failed to load, is reloading, or still needs a reload after an update.
 
-Under **Cover keyboard** (外屏输入法), enable adaptation for each keyboard you want to use and grant its LSPosed scope. The sliders control full-width and side layouts separately. WeType uses its own layout when recognized, with the general adapter as a fallback. Layout discovery was checked against WeType 4.0.1 and 4.0.2; 4.0.2 still needs on-device visual and touch verification. When upgrading from 0.7.21, restart the phone once for the new framework policy. With the policy from 0.7.26 or later already loaded, restarting the affected keyboard process is sufficient for this adapter update.
+Under **Cover keyboard** (外屏输入法), choose the system keyboard, the current inner-screen keyboard, or a fixed enabled service. Enable adaptation and grant the LSPosed scope for each keyboard that needs camera clearance. The full-width and side sliders are independent per input service. Existing enabled services inherit the previous values when upgrading from the older global sliders; new services start at the defaults. WeType uses its own layout when recognized, with the general adapter as a fallback. Doubao 1.5.11 additionally refreshes its pinyin, candidate, highlight and expand-arrow rows after typing and rotation. When upgrading from 0.7.21, restart the phone once for the new framework policy. With the policy from 0.7.26 or later already loaded, restarting the affected keyboard process is sufficient for this adapter update.
 
 Running the module requires a compatible rooted device and an LSPosed implementation supporting libxposed API 101 or newer. The companion app uses libxposed service API 102, with capability checks for features that require newer framework support.
 
@@ -98,7 +98,7 @@ The public source distribution does not include private signing material, test s
 
 ## Source releases
 
-**0.7.64 (232)**: [complete source](https://github.com/lilyzhaun/flipduo/tree/v0.7.64) · [changes since 0.7.63](CHANGELOG.md#0764) · [signed APK](https://github.com/lilyzhaun/flipduo/releases/tag/v0.7.64).
+**0.7.67 (235)**: [complete source](https://github.com/lilyzhaun/flipduo/tree/v0.7.67) · [changes since 0.7.64](CHANGELOG.md#0767) · [signed APK](https://github.com/lilyzhaun/flipduo/releases/tag/v0.7.67).
 
 The direction fix applies to compatible Xiaomi Compass 16.x and 17.x releases when the cover screen is rotated 180° and FlipDuo is enabled. Grant the Compass scope under **Settings → Compatibility → Cover compass direction fix** (设置 → 兼容设置 → 外屏指南针方向修复) if needed, then fully close and reopen Compass.
 
@@ -111,10 +111,10 @@ For the older 0.7.9 (177) APK, use [`v0.7.9-full`](https://github.com/lilyzhaun/
 Update in place to retain app settings. For ADB installation, explicitly use the non-incremental path:
 
 ```sh
-adb install --no-incremental -r flipduo-0.7.64.apk
+adb install --no-incremental -r flipduo-0.7.67.apk
 ```
 
-The public build configuration omits private instrumentation-test dependencies and local SDK paths. It contains the production sources needed to build this version, rather than a byte-for-byte reproduction of a publisher-signed APK.
+The public build configuration omits private instrumentation-test dependencies and local SDK paths. It contains the complete production sources needed to build this version, rather than a byte-for-byte reproduction of a publisher-signed APK.
 
 ## License and attribution
 
