@@ -6,6 +6,7 @@ import com.flipduo.module.DockConfig
 import com.flipduo.module.CameraColors
 import com.flipduo.module.CoverBackground
 import com.flipduo.module.CoverInputMethodConfig
+import com.flipduo.module.CoverInputMethodConfig.Scales
 import com.flipduo.module.CutoutAppConfig
 import com.flipduo.module.NavigationLongPress
 import com.flipduo.module.HeaderTapAction
@@ -89,9 +90,33 @@ internal data class Controls(
     val desktopHideLabels: Boolean = false,
     val landscapeCorners: Boolean = true,
     val coverImeFitServices: Set<String> = emptySet(),
-    val coverImeWideScale: Int = CoverInputMethodConfig.DEFAULT_WIDE_SCALE,
-    val coverImeSideScale: Int = CoverInputMethodConfig.DEFAULT_SIDE_SCALE,
+    val coverImeScales: Map<String, Scales> = emptyMap(),
 )
+
+// A disabled service retains its custom size, but never grants permission or enables adaptation.
+internal fun Controls.withCoverImeChoice(user: Int, id: String): Controls {
+    if (id.isNotEmpty() && !CoverInputMethodConfig.isSelectable(id)) return this
+    val sameUser = coverInputMethodUser == user
+    val fit = if (sameUser) coverImeFitServices else emptySet()
+    val scales = if (sameUser) coverImeScales else emptyMap()
+    return copy(coverInputMethod = id, coverImeFitServices = fit, coverImeScales = scales,
+        coverInputMethodUser = if (id.isEmpty() && fit.isEmpty() && scales.isEmpty()) -1 else user)
+}
+
+internal fun Controls.withCoverImeFit(user: Int, id: String, enabled: Boolean): Controls {
+    if (!CoverInputMethodConfig.canFit(id)) return this
+    val current = if (coverInputMethodUser == user) this else withCoverImeChoice(user, "")
+    val fit = if (enabled) current.coverImeFitServices + id else current.coverImeFitServices - id
+    return current.copy(coverImeFitServices = fit, coverInputMethodUser =
+        if (current.coverInputMethod.isEmpty() && fit.isEmpty() && current.coverImeScales.isEmpty()) -1 else user)
+}
+
+internal fun Controls.withCoverImeScales(user: Int, id: String, change: (Scales) -> Scales): Controls {
+    if (coverInputMethodUser != user || id !in coverImeFitServices) return this
+    val next = change(coverImeScales[id] ?: CoverInputMethodConfig.DEFAULT_SCALES)
+    return copy(coverImeScales = if (next == CoverInputMethodConfig.DEFAULT_SCALES) coverImeScales - id
+        else coverImeScales + (id to next))
+}
 
 internal val Controls.configuredDisplayApps: Set<String> get() = fullscreenApps + followSystemScales.keys
 

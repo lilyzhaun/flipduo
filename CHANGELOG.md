@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.7.67
+
+Changes since 0.7.64:
+
+- **Doubao Input Method 1.5.11:** keep the pinyin row, candidate words, selected-candidate highlight and expand arrow inside the cover candidate area after typing and rotating the phone.
+
+- **Cover keyboard settings:** store camera-clearance scales independently for each input service, while retaining the existing keyboard selection and LSPosed scope flow.
+
+## 0.7.66
+
+Changes since 0.7.65:
+
+- **Cover keyboard settings:** separate keyboard selection from camera clearance, authorization and effectiveness status. Each enabled keyboard has its own two portrait scale controls and a per-keyboard reset action.
+
+## 0.7.65
+
+Changes since 0.7.64:
+
+- **Doubao Input Method 1.5.11:** add a cover-screen layout adapter for the keyboard and candidate area, with camera-safe space for the full-width portrait orientation.
+
+- **Third-party keyboards:** improve the full-width camera-overlap check after a keyboard stops refreshing its window.
+
 ## 0.7.64
 
 Changes since 0.7.63:

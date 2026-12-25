@@ -59,11 +59,13 @@ final class CoverImeClient implements DisplayManager.DisplayListener {
     private final Map<String, int[]> autoWideCache = new HashMap<>();
     private final Runnable update = () -> refresh(false, false);
     private final Runnable retryGeometry = this::refreshVisibleGeometry;
+    private final Runnable probeWide = this::probeWideLayout;
     private final Runnable reapplyDensity;
     private final Runnable rebuildWeType;
     private final SharedPreferences.OnSharedPreferenceChangeListener preferenceListener = (p, key) -> {
         if (key == null || "enabled".equals(key) || CoverInputMethodConfig.KEY.equals(key)
                 || CoverInputMethodConfig.FIT_KEY.equals(key) || CoverInputMethodConfig.FIT_SERVICES_KEY.equals(key)
+                || CoverInputMethodConfig.SCALES_KEY.equals(key)
                 || CoverInputMethodConfig.WIDE_SCALE_KEY.equals(key) || CoverInputMethodConfig.SIDE_SCALE_KEY.equals(key)
                 || CoverInputMethodConfig.USER_KEY.equals(key)) schedule();
     };
@@ -79,9 +81,11 @@ final class CoverImeClient implements DisplayManager.DisplayListener {
     private CoverImeDensity.Override activeDensity;
     private int lastWideScale = -1, autoWideScale, autoFitAttempts, preAutoHeight, overlapStreak;
     private long wideReadyAtMs;
+    private int probesLeft;
     private boolean sideOnly, wide, sampling, windowRequested, listenerRegistered;
     private CoverGboard gboard;
     private CoverWeType wetype;
+    private CoverDoubao doubao;
 
     static void installIfChosen(NativeModule module, String pkg) throws ReflectiveOperationException {
         if (!"ruyi".equals(Build.DEVICE) && !"bixi".equals(Build.DEVICE)) return;
@@ -145,6 +149,11 @@ final class CoverImeClient implements DisplayManager.DisplayListener {
             if (CoverInputMethodConfig.canFit(serviceId) && pkg.equals(CoverInputMethodConfig.servicePackage(serviceId))
                     && wiredClasses.add(service.getClass())) {
                 try {
+                    if (CoverDoubao.SERVICE.equals(serviceId) && doubao == null) try {
+                        doubao = CoverDoubao.install(module, service.getClassLoader());
+                    } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+                        NativeModule.warning("Doubao layout API unavailable; using universal cover IME layout", e);
+                    }
                     if (CoverWeType.PACKAGE.equals(pkg) && wetype == null) try {
                         long version = service.getPackageManager().getPackageInfo(pkg, 0).getLongVersionCode();
                         wetype = CoverWeType.install(module, service, service.getClassLoader(), version);
@@ -200,12 +209,13 @@ final class CoverImeClient implements DisplayManager.DisplayListener {
         try {
             CoverImeBounds measured = geometry.readIncoming(service, incoming, bounds, rotation);
             if (measured == null) return null;
-            boolean sameBounds = Objects.equals(measured, observed);
-            boolean keepSide = sameBounds && sideOnly;
+            CoverInputMethodConfig.Scales scales = config.scalesFor(id);
+            boolean sameLayout = id.equals(activeServiceId) && scales.wide() == lastWideScale && Objects.equals(measured, observed);
+            boolean keepSide = sameLayout && sideOnly;
             boolean nextWide = measured.cameraAbove() && !keepSide;
-            int cached = cachedAutoWide(id, config.wideScale);
-            int widePercent = sameBounds && autoWideScale > 0 ? autoWideScale : (cached > 0 ? cached : config.wideScale);
-            CoverImeDensity.Override override = CoverImeDensity.forCover(incoming, measured, nextWide, widePercent, config.sideScale);
+            int cached = cachedAutoWide(id, scales.wide());
+            int widePercent = sameLayout && autoWideScale > 0 ? autoWideScale : (cached > 0 ? cached : scales.wide());
+            CoverImeDensity.Override override = CoverImeDensity.forCover(incoming, measured, nextWide, widePercent, scales.side());
             activeDensity = override;
             return override == null ? null : new CoverImeDensity.Resolved(measured, override);
         } catch (ReflectiveOperationException | RuntimeException ignored) {
@@ -254,6 +264,7 @@ final class CoverImeClient implements DisplayManager.DisplayListener {
             hook(method, chain -> {
                 if (ime == chain.getThisObject()) {
                     windowRequested = false; overlapStreak = 0;
+                    cancelWideProbe();
                     main.removeCallbacks(retryGeometry);
                 }
                 return chain.proceed();
@@ -351,15 +362,16 @@ final class CoverImeClient implements DisplayManager.DisplayListener {
         boolean needReapply = false, weTypeChanged = false;
         try {
             CoverImeBounds next = !ime.isFullscreenMode() && placement.docked(window) ? geometry.read(ime) : null;
-            boolean scaleChanged = config.wideScale != lastWideScale;
+            CoverInputMethodConfig.Scales scales = config.scalesFor(activeServiceId);
+            boolean scaleChanged = scales.wide() != lastWideScale;
             if (scaleChanged) {
                 if (activeServiceId != null) autoWideCache.remove(activeServiceId);
                 autoWideScale = 0; autoFitAttempts = 0; preAutoHeight = 0;
                 sideOnly = false; overlapStreak = 0;
-                lastWideScale = config.wideScale;
+                lastWideScale = scales.wide();
             } else if (!Objects.equals(next, observed)) {
                 sideOnly = false; autoFitAttempts = 0; preAutoHeight = 0; overlapStreak = 0;
-                autoWideScale = cachedAutoWide(activeServiceId, config.wideScale);
+                autoWideScale = cachedAutoWide(activeServiceId, scales.wide());
             }
             boolean matched = false;
             if (next != null && gboard != null) try { matched = gboard.hasMatchingProfile(ime, firstWindow || observed == null); }
@@ -375,27 +387,35 @@ final class CoverImeClient implements DisplayManager.DisplayListener {
             if (gboard != null) gboard.bounds = sideOnly ? null : fitted;
 
             boolean densityChanged = false;
+            int widePercent = autoWideScale > 0 ? autoWideScale : scales.wide();
             if (wetype != null) {
                 // Dedicated m1 layout adapter keeps Resources at native 520 dpi so XML and Canvas stay consistent.
                 activeDensity = null;
                 needReapply = density.sync(ime, null, null);
                 CoverWeType.State wtState = fitted == null ? null
-                        : CoverWeType.State.compute(fitted, wide, config.wideScale, config.sideScale);
+                        : CoverWeType.State.compute(fitted, wide, scales.wide(), scales.side());
                 weTypeChanged = wetype.sync(wtState);
             } else {
-                int widePercent = autoWideScale > 0 ? autoWideScale : config.wideScale;
                 CoverImeDensity.Override nextDensity = fitted == null ? null
-                        : CoverImeDensity.forCover(density.rawConfigFor(ime), fitted, wide, widePercent, config.sideScale);
+                        : CoverImeDensity.forCover(density.rawConfigFor(ime), fitted, wide, widePercent, scales.side());
                 densityChanged = !Objects.equals(activeDensity, nextDensity);
                 activeDensity = nextDensity;
                 needReapply = density.sync(ime, fitted, nextDensity);
             }
             if (fitted == null) placement.restore(window); else placement.apply(window, fitted, wide);
-            if (wide && (!wasWide || densityChanged || needReapply || weTypeChanged)) {
+            boolean doubaoChanged = doubao != null && doubao.sync(decor,
+                    CoverDoubao.SERVICE.equals(activeServiceId) ? fitted : null, wide,
+                    wide ? widePercent : scales.side());
+            boolean changed = densityChanged || weTypeChanged || doubaoChanged || wasWide != wide || !Objects.equals(prior, fitted);
+            if (!wide || !windowRequested) cancelWideProbe();
+            else if (firstWindow || changed || needReapply) {
                 wideReadyAtMs = SystemClock.uptimeMillis() + SETTLE_MS;
                 overlapStreak = 0;
+                cancelWideProbe();
+                probesLeft = 3;
+                main.postAtTime(probeWide, wideReadyAtMs);
             }
-            if (densityChanged || weTypeChanged || wasWide != wide || !Objects.equals(prior, fitted)) {
+            if (changed) {
                 decor.requestApplyInsets(); decor.requestLayout();
             }
             logState();
@@ -420,16 +440,41 @@ final class CoverImeClient implements DisplayManager.DisplayListener {
         }
     }
 
+    private void cancelWideProbe() {
+        main.removeCallbacks(probeWide);
+        probesLeft = 0;
+    }
+
+    // A static keyboard can finish all traversals during SETTLE_MS. Ask the framework for
+    // fresh insets on separate traversals, never count a saved Insets object twice.
+    private void probeWideLayout() {
+        if (!windowRequested || !wide || sideOnly || decor == null || probesLeft <= 0) return;
+        if (decor.isAttachedToWindow() && decor.isShown()) decor.requestLayout();
+        if (--probesLeft > 0) main.postDelayed(probeWide, 48L);
+    }
+
     /** A tall keyboard may exceed the bottom-strip budget at the user's wide scale. Wait for layout/recomposition
      * to settle, try up to two bounded density auto-fit steps (cached per service), and fall back to side if needed. */
     private void checkVisibleArea(InputMethodService.Insets insets) {
-        if (fitted == null || !wide || sideOnly || density.isPending() || !decor.isAttachedToWindow()
+        if (!windowRequested || fitted == null || !wide || sideOnly || density.isPending() || !decor.isAttachedToWindow()
                 || !decor.isLaidOut() || decor.isLayoutRequested()) return;
         if (SystemClock.uptimeMillis() < wideReadyAtMs) return;
         int[] xy = new int[2]; decor.getLocationOnScreen(xy);
         Rect frame = new Rect(xy[0], xy[1], xy[0] + decor.getWidth(), xy[1] + decor.getHeight());
-        if (!fitted.needsSide(frame, insets)) { overlapStreak = 0; return; }
-        if (++overlapStreak < 2) return;
+        if (!fitted.needsSide(frame, insets)) {
+            overlapStreak = 0;
+            if (frame.width() >= fitted.fullWidth() && insets.visibleTopInsets > 0
+                    && insets.visibleTopInsets < frame.height()) cancelWideProbe();
+            return;
+        }
+        if (++overlapStreak < 2) {
+            if (!main.hasCallbacks(probeWide)) {
+                probesLeft = 1;
+                main.postDelayed(probeWide, 48L);
+            }
+            return;
+        }
+        cancelWideProbe();
         overlapStreak = 0;
         if (wetype == null) {
             int actualHeight = frame.bottom - (frame.top + insets.visibleTopInsets);
@@ -437,7 +482,8 @@ final class CoverImeClient implements DisplayManager.DisplayListener {
             boolean canAutoFit = actualHeight > budget
                     && (autoFitAttempts == 0 || (autoFitAttempts == 1 && preAutoHeight - actualHeight >= 16));
             if (canAutoFit) {
-                int userWide = CoverInputMethodConfig.read(prefs).wideScale;
+                // The measured height belongs to this service's last applied scale, even if a save is queued.
+                int userWide = lastWideScale;
                 int current = autoWideScale > 0 ? autoWideScale : userWide;
                 int next = CoverImeDensity.autoFitPercent(current, actualHeight, budget, AUTO_MIN_SCALE);
                 if (next > 0) {
@@ -463,6 +509,8 @@ final class CoverImeClient implements DisplayManager.DisplayListener {
     }
 
     private void stop(boolean restoreDensity, InputMethodService target) {
+        cancelWideProbe();
+        if (doubao != null) doubao.sync(null, null, false, 0);
         if (restoreDensity) {
             activeDensity = null;
             if (density.sync(target, null, null)) scheduleReapply();

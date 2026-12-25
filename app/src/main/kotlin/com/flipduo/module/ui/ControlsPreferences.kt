@@ -30,8 +30,7 @@ internal object ControlsPreferences {
             .putInt(CoverInputMethodConfig.USER_KEY, c.coverInputMethodUser)
             .putStringSet(CoverInputMethodConfig.FIT_SERVICES_KEY, c.coverImeFitServices)
             .putString(CoverInputMethodConfig.FIT_KEY, c.coverImeFitServices.firstOrNull().orEmpty())
-            .putInt(CoverInputMethodConfig.WIDE_SCALE_KEY, CoverInputMethodConfig.clampScale(c.coverImeWideScale))
-            .putInt(CoverInputMethodConfig.SIDE_SCALE_KEY, CoverInputMethodConfig.clampScale(c.coverImeSideScale))
+            .putStringSet(CoverInputMethodConfig.SCALES_KEY, CoverInputMethodConfig.encodeScales(c.coverImeScales))
             .putInt(com.flipduo.module.NativeDesktopColumns.KEY, c.desktopColumns)
             .putBoolean(DockConfig.DESKTOP_HIDE_LABELS, c.desktopHideLabels)
             .putBoolean("show_desktop_search", c.showDesktopSearch)
@@ -94,7 +93,8 @@ internal object ControlsPreferences {
         if (displayBoot >= 0) editor.putInt(CutoutAppConfig.SYNC_BOOT, displayBoot).putLong(CutoutAppConfig.SYNC_TIME, displayTime)
         check(editor.commit())
     }
-    fun read(p: SharedPreferences) = Controls(
+    fun read(p: SharedPreferences) = read(p, CoverInputMethodConfig.readFitServices(p))
+    private fun read(p: SharedPreferences, fit: Set<String>) = Controls(
         enabled = p.getBoolean("enabled", true),
         hideStatus = p.getBoolean("hide_status", true),
         haptics = p.getBoolean("haptics", true),
@@ -184,8 +184,7 @@ internal object ControlsPreferences {
         coverBiometricPrompt = p.getBoolean(DockConfig.COVER_BIOMETRIC_PROMPT, false),
         desktopHideLabels = p.getBoolean(DockConfig.DESKTOP_HIDE_LABELS, false),
         landscapeCorners = p.getBoolean(DockConfig.LANDSCAPE_CORNERS, true),
-        coverImeFitServices = CoverInputMethodConfig.readFitServices(p),
-        coverImeWideScale = CoverInputMethodConfig.clampScale(p.getInt(CoverInputMethodConfig.WIDE_SCALE_KEY, CoverInputMethodConfig.DEFAULT_WIDE_SCALE)),
-        coverImeSideScale = CoverInputMethodConfig.clampScale(p.getInt(CoverInputMethodConfig.SIDE_SCALE_KEY, CoverInputMethodConfig.DEFAULT_SIDE_SCALE)),
+        coverImeFitServices = fit,
+        coverImeScales = CoverInputMethodConfig.readScales(p, fit),
     )
 }

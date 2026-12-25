@@ -46,13 +46,13 @@ internal fun SettingSlider(title: String, value: Int, range: ClosedFloatingPoint
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (fine) 8.dp else 0.dp)) {
-            if (fine) FineStepButton(title, increase = false, enabled = draft > range.start) {
+            if (fine) FineStepButton(title, unit, increase = false, enabled = draft > range.start) {
                 draft = (draft.roundToInt() - 1).toFloat().coerceIn(range); apply(draft.roundToInt())
             }
             Slider(value = draft, onValueChange = { draft = it }, valueRange = range,
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { contentDescription = title },
                 onValueChangeFinished = { apply(draft.roundToInt()) })
-            if (fine) FineStepButton(title, increase = true, enabled = draft < range.endInclusive) {
+            if (fine) FineStepButton(title, unit, increase = true, enabled = draft < range.endInclusive) {
                 draft = (draft.roundToInt() + 1).toFloat().coerceIn(range); apply(draft.roundToInt())
             }
         }
@@ -64,10 +64,10 @@ internal fun SettingSlider(title: String, value: Int, range: ClosedFloatingPoint
 }
 
 @Composable
-private fun FineStepButton(title: String, increase: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun FineStepButton(title: String, unit: String, increase: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val ink = uiColors().text.copy(alpha = if (enabled) 1f else .38f)
     IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(48.dp).semantics {
-        contentDescription = "$title，${if (increase) "增加" else "减少"} 1 像素"
+        contentDescription = "$title，${if (increase) "增加" else "减少"} 1 ${if (unit == "%") "个百分点" else "像素"}"
     }) {
         Canvas(Modifier.size(18.dp)) {
             drawLine(ink, Offset(0f, center.y), Offset(size.width, center.y), strokeWidth = 2.dp.toPx())

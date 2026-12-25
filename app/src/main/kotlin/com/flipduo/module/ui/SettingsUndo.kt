@@ -31,7 +31,7 @@ internal enum class SettingsGroup(val title: String) {
         SCREENSHOTS -> listOf(c.framedScreenshots)
         COMPATIBILITY -> listOf(c.unrestrictCoverApps, c.innerRecentsCompat)
         FULLSCREEN -> listOf(c.fullscreenApps, c.fullscreenScales, c.hideFullscreenButtons, c.trueFullscreenApps, c.followSystemScales)
-        INPUT_METHOD -> listOf(c.coverInputMethod, c.coverInputMethodUser, c.coverImeFitServices, c.coverImeWideScale, c.coverImeSideScale)
+        INPUT_METHOD -> listOf(c.coverInputMethod, c.coverInputMethodUser, c.coverImeFitServices, c.coverImeScales)
         HIDE_OUTER -> listOf(c.hideOuterApps, c.rustGalleryLayout)
         DESKTOP -> listOf(c.desktopColumns, c.desktopHideLabels, c.showDesktopSearch, c.desktopDoubleTapLock)
     }
@@ -73,7 +73,7 @@ internal enum class SettingsGroup(val title: String) {
             trueFullscreenApps = from.trueFullscreenApps, followSystemScales = from.followSystemScales,
             hideFullscreenButtons = from.hideFullscreenButtons)
         INPUT_METHOD -> target.copy(coverInputMethod = from.coverInputMethod, coverInputMethodUser = from.coverInputMethodUser,
-            coverImeFitServices = from.coverImeFitServices, coverImeWideScale = from.coverImeWideScale, coverImeSideScale = from.coverImeSideScale)
+            coverImeFitServices = from.coverImeFitServices, coverImeScales = from.coverImeScales)
         HIDE_OUTER -> target.copy(hideOuterApps = from.hideOuterApps, rustGalleryLayout = from.rustGalleryLayout)
         DESKTOP -> target.copy(desktopColumns = from.desktopColumns, desktopHideLabels = from.desktopHideLabels,
             showDesktopSearch = from.showDesktopSearch, desktopDoubleTapLock = from.desktopDoubleTapLock)
