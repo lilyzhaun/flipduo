@@ -85,6 +85,8 @@ final class SystemUiHost {
         if (master || before.background != after.background) BlurFillSource.refresh();
         if (master || landscape || before.eventIsland != after.eventIsland) FocusEventBridge.refresh();
         if (status || before.fixControlCenterRotation != after.fixControlCenterRotation) ControlCenterLandscape.refresh();
+        if ((before.enabled && before.coverFusionControlCenter) != (after.enabled && after.coverFusionControlCenter))
+            CoverFusionControlCenter.refresh();
         if (master || before.coverNotificationLongPress != after.coverNotificationLongPress) {
             CoverSliderLongPress.refresh();
             CoverControlCenterDetail.refresh();

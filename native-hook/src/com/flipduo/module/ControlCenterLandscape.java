@@ -54,6 +54,8 @@ final class ControlCenterLandscape {
             Object result = chain.proceed();
             try {
                 Object panel = plugin.getClass().getMethod("getMainPanelController").invoke(plugin);
+                try { CoverFusionControlCenter.register(module, panel); }
+                catch (ReflectiveOperationException | RuntimeException | LinkageError error) { NativeLog.warning("Cover smart-device registration unavailable", error); }
                 CoverControlCenterRotation.register(panel);
                 panel.getClass().getMethod("updateResources").invoke(panel);
             } catch (ReflectiveOperationException error) { NativeLog.warning("Cover control-center initial reflow unavailable", error); }

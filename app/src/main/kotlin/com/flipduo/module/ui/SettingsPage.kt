@@ -100,6 +100,13 @@ internal fun SettingsPage(store: ControlsStore, c: Controls, appearance: () -> U
         item { SmallTitle("系统入口") }
         item { Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
             val policy by store.systemPolicy.collectAsState()
+            SwitchPreference(title = "解锁外屏融合控制中心", checked = c.coverFusionControlCenter,
+                summary = "显示系统智能设备卡片，设备列表和锁屏权限跟随系统。首次使用需重载系统界面和外屏桌面。",
+                onCheckedChange = { value -> store.update { it.copy(coverFusionControlCenter = value) } })
+            if (c.coverFusionControlCenter) {
+                val fusionScope by store.fusionScope.collectAsState()
+                ArrowPreference(title = "融合设备卡片与详情页", summary = fusionScope, onClick = store::requestFusionScope)
+            }
             SwitchPreference(title = "恢复外屏长按菜单", checked = c.coverNotificationLongPress,
                 summary = "解锁后，长按通知打开系统菜单；长按控制中心的音量或亮度滑杆打开原生详情。首次使用需重载系统界面。",
                 onCheckedChange = { value -> store.update { it.copy(coverNotificationLongPress = value) } })

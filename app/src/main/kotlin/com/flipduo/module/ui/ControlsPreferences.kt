@@ -68,6 +68,7 @@ internal object ControlsPreferences {
             .putBoolean("island_lock", c.islandLock)
             .putBoolean("landscape_compat", c.landscapeCompat)
             .putBoolean(DockConfig.CONTROL_CENTER_ROTATION_FIX, c.fixControlCenterRotation)
+            .putBoolean(DockConfig.COVER_FUSION_CONTROL_CENTER, c.coverFusionControlCenter)
             .putString(CoverBackground.KEY, c.background.key)
             .putBoolean("black_background", c.background == CoverBackground.BLACK)
             .putBoolean("recents_crop", c.recentsCrop)
@@ -180,6 +181,7 @@ internal object ControlsPreferences {
         followSystemScales = CutoutAppConfig.readSystemScales(p),
         rustGalleryLayout = p.getBoolean(RustGalleryLayout.KEY, false),
         fixControlCenterRotation = p.getBoolean(DockConfig.CONTROL_CENTER_ROTATION_FIX, false),
+        coverFusionControlCenter = p.getBoolean(DockConfig.COVER_FUSION_CONTROL_CENTER, false),
         coverNotificationLongPress = p.getBoolean(DockConfig.COVER_NOTIFICATION_LONG_PRESS, false),
         coverBiometricPrompt = p.getBoolean(DockConfig.COVER_BIOMETRIC_PROMPT, false),
         desktopHideLabels = p.getBoolean(DockConfig.DESKTOP_HIDE_LABELS, false),

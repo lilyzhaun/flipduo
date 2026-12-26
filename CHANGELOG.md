@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.69
+
+Changes since 0.7.67:
+
+- **Cover Control Center:** optionally show Xiaomi's smart device cards using the system's device list and lock-screen permissions. The feature is off by default.
+- **Expanded cards and device details:** grant Xiaomi Interconnectivity access in LSPosed to keep controls clear of the cameras. The device list leaves room for the cover controls and the selected side background.
+
 ## 0.7.67
 
 Changes since 0.7.64:

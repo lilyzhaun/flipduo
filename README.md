@@ -4,7 +4,7 @@
 
 FlipDuo is an LSPosed module and companion settings app for the cover screens of Xiaomi MIX Flip devices.
 
-This repository contains the public production source and build files for **0.7.67 (235)**. The app's existing interface text is preserved in its original language.
+This repository contains the public production source and build files for **0.7.69 (237)**. The app's existing interface text is preserved in its original language.
 
 ## Features
 
@@ -18,6 +18,7 @@ This repository contains the public production source and build files for **0.7.
 - Adjust an app's cover-screen content size from 70% to 110% while keeping its system window layout. The default is 100%; fullscreen scaling is saved separately.
 - Optional full-width notifications, native long-press menus in the unlocked cover notification shade, optional cover fingerprint and face verification prompts on HyperOS 4, and framed cover-screen screenshots.
 - Native cover Control Center actions and camera-safe detail panels for volume and brightness. An independent option corrects card placement after rotating back to portrait.
+- Optional smart device cards in the cover Control Center. Expanded controls stay clear of the cameras, and the device list leaves room for the side controls and background.
 - Named local appearance presets and an option to keep app-side rounding in portrait only.
 - Keep the inner-screen keyboard when folding or choose a cover keyboard per user. Optional camera clearance and independent scale controls are stored per input service for both portrait orientations. Doubao 1.5.11 also keeps its pinyin and candidate rows inside the scaled candidate area after typing or rotating.
 - Correct upside-down headings in Xiaomi Compass and remove the white arc under the camera on the default light Sogou keyboard.
@@ -28,7 +29,9 @@ Features depend on the device's firmware and the enabled module scopes. Fullscre
 
 ## Compatibility
 
-The compatibility targets are MIX Flip (`ruyi`) on HyperOS 3 and MIX Flip 2 (`bixi`) on HyperOS 3 or 4. Firmware-specific behavior requires verification on the corresponding device; these targets are not a guarantee that every feature works on every firmware.
+FlipDuo targets both MIX Flip (`ruyi`) and MIX Flip 2 (`bixi`) on HyperOS 3 and 4. Firmware checks cover all four combinations. On-device behavior may vary by firmware and system app version.
+
+**Smart device cards** are off by default. Under **Settings → Cover screen behavior → System shortcuts**, enable the smart device option. Tap the new row below it and grant **Interconnectivity** (`com.milink.service`) in LSPosed for camera clearance on expanded cards and the device list. Reload System UI, FlipHome and the Interconnectivity UI process after upgrading from 0.7.67. Xiaomi's device selection and lock-screen permissions still apply.
 
 **Restore cover long-press menus** is off by default under **Settings → Cover screen behavior → System shortcuts**. Enable it to long-press notifications in the expanded, unlocked cover shade or the volume and brightness sliders in Control Center. With **Full-width notifications** enabled, the card expands while the menu buttons keep their camera clearance. Reload System UI if it has not loaded the updated module.
 
@@ -98,7 +101,7 @@ The public source distribution does not include private signing material, test s
 
 ## Source releases
 
-**0.7.67 (235)**: [complete source](https://github.com/lilyzhaun/flipduo/tree/v0.7.67) · [changes since 0.7.64](CHANGELOG.md#0767) · [signed APK](https://github.com/lilyzhaun/flipduo/releases/tag/v0.7.67).
+**0.7.69 (237)**: [complete source](https://github.com/lilyzhaun/flipduo/tree/v0.7.69) · [changes since 0.7.67](CHANGELOG.md#0769) · [signed APK](https://github.com/lilyzhaun/flipduo/releases/tag/v0.7.69).
 
 The direction fix applies to compatible Xiaomi Compass 16.x and 17.x releases when the cover screen is rotated 180° and FlipDuo is enabled. Grant the Compass scope under **Settings → Compatibility → Cover compass direction fix** (设置 → 兼容设置 → 外屏指南针方向修复) if needed, then fully close and reopen Compass.
 
@@ -111,7 +114,7 @@ For the older 0.7.9 (177) APK, use [`v0.7.9-full`](https://github.com/lilyzhaun/
 Update in place to retain app settings. For ADB installation, explicitly use the non-incremental path:
 
 ```sh
-adb install --no-incremental -r flipduo-0.7.67.apk
+adb install --no-incremental -r flipduo-0.7.69.apk
 ```
 
 The public build configuration omits private instrumentation-test dependencies and local SDK paths. It contains the complete production sources needed to build this version, rather than a byte-for-byte reproduction of a publisher-signed APK.

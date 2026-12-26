@@ -27,6 +27,8 @@ public final class DockConfig {
     public boolean landscapeCompat = true;
     public static final String CONTROL_CENTER_ROTATION_FIX = "control_center_rotation_fix";
     public boolean fixControlCenterRotation = false;
+    public static final String COVER_FUSION_CONTROL_CENTER = "cover_fusion_control_center";
+    public boolean coverFusionControlCenter = false;
     public CoverBackground background = CoverBackground.BLACK;
     public boolean recentsCrop = true;
     public boolean symmetricCorners = false;
@@ -143,6 +145,7 @@ public final class DockConfig {
         c.islandLock = prefs.getBoolean("island_lock", true);
         c.landscapeCompat = prefs.getBoolean("landscape_compat", true);
         c.fixControlCenterRotation = prefs.getBoolean(CONTROL_CENTER_ROTATION_FIX, false);
+        c.coverFusionControlCenter = prefs.getBoolean(COVER_FUSION_CONTROL_CENTER, false);
         c.background = CoverBackground.read(prefs);
         c.recentsCrop = prefs.getBoolean("recents_crop", c.background == CoverBackground.BLACK);
         c.cameraSecondRing = prefs.getBoolean("camera_second_ring", false);

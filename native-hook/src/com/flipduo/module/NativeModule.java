@@ -45,6 +45,7 @@ public final class NativeModule extends XposedModule {
     private CoverAppCompatHook coverAppCompatHook;
     private CoverBottomGuardPolicy bottomGuardPolicy;
     private CoverInputMethodHook coverInputMethodHook;
+    private CoverFusionDesktop fusionDesktop;
     private volatile Set<String> hideOuterApps = Set.of();
     private RecentsAppAnimation cornerHandoff;
     private StockWidgetStyle widgetStyle;
@@ -92,8 +93,10 @@ public final class NativeModule extends XposedModule {
 
     @Override public void onPackageReady(PackageReadyParam param) {
         NativeLog.writer = (message, error) -> log(error == null ? Log.INFO : Log.WARN, TAG, message, error);
+        boolean fusionUi = CoverFusionWindows.PACKAGE.equals(param.getPackageName())
+                && (CoverFusionWindows.PACKAGE + ":ui").equals(android.app.Application.getProcessName());
         if (param.isFirstPackage() && ("com.miui.fliphome".equals(param.getPackageName()) || "com.android.systemui".equals(param.getPackageName())
-                || "com.miui.screenshot".equals(param.getPackageName()) || SogouImeCutout.PACKAGE.equals(param.getPackageName()))) {
+                || "com.miui.screenshot".equals(param.getPackageName()) || SogouImeCutout.PACKAGE.equals(param.getPackageName()) || fusionUi)) {
             try {
                 preferences = getRemotePreferences(DockConfig.GROUP); currentConfig = DockConfig.read(preferences);
                 String host = param.getPackageName();
@@ -107,6 +110,7 @@ public final class NativeModule extends XposedModule {
                             applyFlipHomePreferences(previous, currentConfig);
                         }
                         case "com.android.systemui" -> SystemUiHost.refresh(previous, currentConfig);
+                        case CoverFusionWindows.PACKAGE -> CoverFusionWindows.refresh();
                         case SogouImeCutout.PACKAGE -> { if (previous.enabled != currentConfig.enabled) SogouImeCutout.refresh(); }
                         // Screenshot reads the latest snapshot at capture time.
                     }
@@ -114,6 +118,10 @@ public final class NativeModule extends XposedModule {
                 preferenceListener = (prefs, key) -> { main.removeCallbacks(applyPreferences); main.post(applyPreferences); };
                 preferences.registerOnSharedPreferenceChangeListener(preferenceListener);
             } catch (Exception error) { warning("Remote preferences unavailable; defaults kept", error); }
+        }
+        if (param.isFirstPackage() && CoverFusionWindows.PACKAGE.equals(param.getPackageName())) {
+            if (fusionUi) CoverFusionWindows.install(this, param.getClassLoader());
+            return;
         }
         if (param.isFirstPackage() && SogouImeCutout.PACKAGE.equals(param.getPackageName())) {
             try { SogouImeCutout.install(this, param.getClassLoader()); }
@@ -167,6 +175,11 @@ public final class NativeModule extends XposedModule {
             windowManager = Class.forName("android.view.WindowManagerGlobal").getMethod("getWindowManagerService").invoke(null);
             Class<?> group = cl.loadClass("com.miui.fliphome.widget.ui.WatchOverlayGroupView");
             Class<?> owner = cl.loadClass("com.miui.fliphome.widget.WatchOverlayWindow");
+            try {
+                fusionDesktop = CoverFusionDesktop.install(this, owner, refreshScenes);
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+                warning("MiLink detail overlay unavailable; original desktop policy retained", error);
+            }
             Class<?> background = cl.loadClass("com.miui.fliphome.widget.WidgetBgHelper");
             nativeAppColor = background.getDeclaredField("appColor"); nativeAppColor.setAccessible(true);
             nativeColorDark = cl.loadClass("com.miui.fliphome.utils.BlurColorUtil").getDeclaredMethod("isColorDark", int.class);
@@ -400,6 +413,8 @@ public final class NativeModule extends XposedModule {
 
     private void applyFlipHomePreferences(DockConfig before, DockConfig after) {
         boolean master = before.enabled != after.enabled;
+        if (fusionDesktop != null && (master || before.coverFusionControlCenter != after.coverFusionControlCenter))
+            fusionDesktop.refresh();
         CoverRecents.refresh(before, after);
         if (master || before.desktopColumns != after.desktopColumns || before.desktopHideLabels != after.desktopHideLabels)
             NativeDesktopColumnsHook.refreshAll();
@@ -925,7 +940,8 @@ public final class NativeModule extends XposedModule {
         Object helper = session.backgroundHelper.get();
         // If the native scene source is gone, keep the underlying full-screen page unobstructed.
         boolean desk = helper != null && (Boolean) field(helper, "isDesk");
-        boolean fullScreen = helper != null && (Boolean) field(helper, "isFullScreen");
+        boolean fullScreen = helper != null && (Boolean) field(helper, "isFullScreen")
+                && !(fusionDesktop != null && fusionDesktop.active(session.windowOwner.get()));
         dock.fullscreenScene(fullScreen && !desk);
         boolean nativeAppReady = helper != null && !desk && !fullScreen;
         if (blurFill && session.blurFill == null) session.blurFill = new BlurFillHost(root,
