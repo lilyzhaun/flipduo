@@ -85,6 +85,7 @@ internal data class Controls(
     val followSystemScales: Map<String, Int> = emptyMap(),
     val rustGalleryLayout: Boolean = false,
     val fixControlCenterRotation: Boolean = false,
+    val coverFusionControlCenter: Boolean = false,
     val coverNotificationLongPress: Boolean = false,
     val coverBiometricPrompt: Boolean = false,
     val desktopHideLabels: Boolean = false,
@@ -184,6 +185,7 @@ internal fun Controls.nativeConfig() = DockConfig().also {
     it.islandLock = islandLock
     it.landscapeCompat = landscapeCompat
     it.fixControlCenterRotation = fixControlCenterRotation
+    it.coverFusionControlCenter = coverFusionControlCenter
     it.background = background
     it.recentsCrop = recentsCrop
     it.symmetricCorners = symmetricCorners

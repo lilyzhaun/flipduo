@@ -63,6 +63,7 @@ internal class ControlsStore(context: Context, private val scope: CoroutineScope
     val deliveredRevision = MutableStateFlow(-1)
     val syncFailed = MutableStateFlow(false)
     val compassScope = MutableStateFlow("点击授权小米指南针，授权后请完全退出并重新打开指南针")
+    val fusionScope = MutableStateFlow("连接 LSPosed 后可授权小米互联服务")
     val screenshotScope = MutableStateFlow("授权系统截图，用于外屏带壳截图")
     val systemScope = MutableStateFlow("授权系统框架，用于$COVER_APP_DISPLAY_TITLE")
     val systemPolicy = MutableStateFlow(SystemPolicyStatus())
@@ -96,6 +97,7 @@ internal class ControlsStore(context: Context, private val scope: CoroutineScope
             pendingDisplayTime = -1L
             pipeline.detach()
             connection.value = Connection()
+            fusionScope.value = "连接 LSPosed 后可授权小米互联服务"
             if (service == null) {
                 compassScope.value = "连接 LSPosed 后可授权小米指南针"
                 targets.value = RuntimeStatus.Targets.disconnected()
@@ -108,6 +110,7 @@ internal class ControlsStore(context: Context, private val scope: CoroutineScope
                 }
                 if (FlipDuoApplication.service.value !== service) return@collect
                 compassScope.value = if ("com.miui.compass" in grants) "指南针作用域已授权；请完全退出并重新打开指南针" else "点击授权小米指南针作用域"
+                fusionScope.value = fusionScopeText(grants)
                 screenshotScope.value = if ("com.miui.screenshot" in grants) "截图作用域已授权" else "点击授权系统截图作用域"
                 systemScope.value = if ("system" in grants || "android" in grants) "系统框架已授权；首次加载需重启手机" else "点击授权系统框架作用域"
                 if (!edited && !local.contains("revision")) {
@@ -261,6 +264,27 @@ internal class ControlsStore(context: Context, private val scope: CoroutineScope
             if (FlipDuoApplication.service.value === service) systemPolicy.value = result
         }
     }
+    private fun fusionScopeText(grants: Collection<String>) = if ("com.milink.service" in grants)
+        "已授权。首次授权或更新后，需重新加载小米互联服务的界面进程。"
+    else "点击授权小米互联服务，让展开的设备卡片和详情页避开镜头。"
+
+    fun requestFusionScope() {
+        val service = FlipDuoApplication.service.value
+        if (service == null) { fusionScope.value = "请先连接 LSPosed"; return }
+        try {
+            val grants = service.scope
+            if ("com.milink.service" in grants) { fusionScope.value = fusionScopeText(grants); return }
+            service.requestScope(listOf("com.milink.service"), object : XposedService.OnScopeEventListener {
+                override fun onScopeRequestApproved(packages: List<String>) {
+                    if (FlipDuoApplication.service.value === service) fusionScope.value = fusionScopeText(packages)
+                }
+                override fun onScopeRequestFailed(message: String) {
+                    if (FlipDuoApplication.service.value === service) fusionScope.value = "未获得授权，点击重试。"
+                }
+            })
+        } catch (_: XposedService.ServiceException) { fusionScope.value = "暂时无法请求授权，点击重试。" }
+    }
+
     fun requestCompassScope() {
         val service = FlipDuoApplication.service.value
         if (service == null) { compassScope.value = "请先连接 LSPosed"; return }

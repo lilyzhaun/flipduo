@@ -24,7 +24,7 @@ internal enum class SettingsGroup(val title: String) {
         CORNERS -> listOf(c.systemCorners, c.symmetricCorners, c.landscapeCorners)
         BEHAVIOR -> listOf(c.background, c.recentsCrop, c.recentsStyle, c.recentsCardLongPress, c.eventIsland, c.islandLock,
             c.landscapeCompat, c.fixControlCenterRotation, c.hideStatus, c.hideCoverCamera, c.statusBarHeight, c.notificationFullscreen,
-            c.coverNotificationLongPress, c.coverBiometricPrompt, c.hideCoverBottomGuard)
+            c.coverFusionControlCenter, c.coverNotificationLongPress, c.coverBiometricPrompt, c.hideCoverBottomGuard)
         NAVIGATION -> listOf(c.backLongPress, c.homeLongPress, c.recentsLongPress, c.backLongPressApp, c.homeLongPressApp,
             c.recentsLongPressApp, c.trioTap, c.clockTap)
         FEEDBACK -> listOf(c.haptics, c.animations, c.animationMs)
@@ -59,6 +59,7 @@ internal enum class SettingsGroup(val title: String) {
         BEHAVIOR -> target.copy(background = from.background, recentsCrop = from.recentsCrop, recentsStyle = from.recentsStyle,
             recentsCardLongPress = from.recentsCardLongPress, eventIsland = from.eventIsland, islandLock = from.islandLock,
             landscapeCompat = from.landscapeCompat, fixControlCenterRotation = from.fixControlCenterRotation,
+            coverFusionControlCenter = from.coverFusionControlCenter,
             hideStatus = from.hideStatus, hideCoverCamera = from.hideCoverCamera,
             statusBarHeight = from.statusBarHeight, notificationFullscreen = from.notificationFullscreen,
             coverNotificationLongPress = from.coverNotificationLongPress, coverBiometricPrompt = from.coverBiometricPrompt, hideCoverBottomGuard = from.hideCoverBottomGuard)
