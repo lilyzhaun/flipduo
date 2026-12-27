@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.71
+
+Changes since 0.7.69:
+
+- Keep the **Ring** and **Home screen** controls on expanded phone cards clear of the cover cameras when reopening a card or switching devices.
+- Fix gaps on both sides of the blurred background when phone and smart light cards load or update.
+
 ## 0.7.69
 
 Changes since 0.7.67:

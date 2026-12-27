@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-FlipDuo 是面向小米 MIX Flip 系列外屏的 LSPosed 模块及配套设置应用。本仓库提供 **0.7.69（237）** 的公开生产源码与必要构建文件，应用现有界面文案保留。
+FlipDuo 是面向小米 MIX Flip 系列外屏的 LSPosed 模块及配套设置应用。本仓库提供 **0.7.71（239）** 的公开生产源码与必要构建文件，应用现有界面文案保留。
 
 ## 功能
 
@@ -29,7 +29,9 @@ FlipDuo 是面向小米 MIX Flip 系列外屏的 LSPosed 模块及配套设置�
 
 兼容目标为初代 MIX Flip（`ruyi`）和 MIX Flip 2（`bixi`）各自的 HyperOS 3 和 4。已分别核对四套固件，实际表现可能因固件和系统应用版本而异。
 
-「设置 → 外屏行为 → 系统入口 → 解锁外屏融合控制中心」默认关闭。开启后点击下方「融合设备卡片与详情页」，在 LSPosed 中授权「设备互联」（`com.milink.service`），让展开卡片和设备详情页避开镜头。从 0.7.67 升级后，请重载系统界面、外屏桌面和设备互联的界面进程。设备列表和锁屏权限沿用系统设置。
+「设置 → 外屏行为 → 系统入口 → 解锁外屏融合控制中心」默认关闭。开启后点击下方「融合设备卡片与详情页」，在 LSPosed 中授权「设备互联」（`com.milink.service`），让展开卡片和设备详情页避开镜头。设备列表和锁屏权限沿用系统设置。
+
+**从 0.7.69 升级**：沿用已有授权，只需重载设备互联的界面进程（`com.milink.service:ui`）。本次修正手机卡片操作区被镜头遮挡，以及切换设备后模糊背景两侧露出底层界面的问题。从 0.7.67 升级时，还需重载系统界面和外屏桌面。
 
 「设置 → 外屏行为 → 系统入口 → 恢复外屏长按菜单」默认关闭。开启后，可在已解锁的外屏长按通知，或长按控制中心的音量／亮度滑杆。开启「通知全宽」时，长按的通知卡片也会加宽，菜单按钮沿用原来的镜头避让。如果系统界面（SystemUI）尚未加载新版，需重载后生效。
 
@@ -95,7 +97,7 @@ app/build/outputs/apk/release/app-release-unsigned.apk
 
 ## 对应版本源码
 
-**0.7.69（237）**：[完整源码](https://github.com/lilyzhaun/flipduo/tree/v0.7.69) · [自 0.7.67 起的更新](CHANGELOG.md#0769) · [签名 APK](https://github.com/lilyzhaun/flipduo/releases/tag/v0.7.69)。
+**0.7.71（239）**：[完整源码](https://github.com/lilyzhaun/flipduo/tree/v0.7.71) · [自 0.7.69 起的更新](CHANGELOG.md#0771) · [签名 APK](https://github.com/lilyzhaun/flipduo/releases/tag/v0.7.71)。
 
 外屏方向修复适用于小米指南针 16.x 和 17.x 中接口兼容的版本，随 FlipDuo 总开关启停，仅在外屏倒置 180° 时生效。首次使用请在「设置 → 兼容设置 → 外屏指南针方向修复」授权指南针作用域。已授权的用户更新后只需完全退出并重新打开指南针。
 
@@ -108,7 +110,7 @@ app/build/outputs/apk/release/app-release-unsigned.apk
 升级时使用覆盖安装以保留应用设置。通过ADB安装时，明确使用非增量方式：
 
 ```sh
-adb install --no-incremental -r flipduo-0.7.69.apk
+adb install --no-incremental -r flipduo-0.7.71.apk
 ```
 
 公开构建配置移除了私有仪器测试依赖和本机SDK路径，提供构建该版本所需的完整生产源码；它不承诺逐字节复现发布者签名后的APK。
