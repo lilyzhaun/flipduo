@@ -15,8 +15,10 @@ import android.view.ViewGroup;
 import android.view.ViewStub;
 import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
+import android.view.WindowManager;
 import android.widget.FrameLayout;
 import io.github.libxposed.api.XposedInterface;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -30,22 +32,65 @@ final class CoverFusionWindows implements View.OnAttachStateChangeListener, View
     static final String PACKAGE = "com.milink.service";
     static final String ACTIVITY = "com.miui.circulate.world.CirculateWorldActivity";
     private static final String CARD = "com.milink.cardframelibrary.host.view.MLKeyEventLayout";
+    private static final String LOCAL = "com.miui.circulate.world.sticker.MainCardView";
+    private static final int STATUS_BAR_SUB_PANEL = 2017;
+    private static Class<?> localCardType;
+    private static final WeakHashMap<ViewGroup, WeakReference<CoverFusionWindows>> cards = new WeakHashMap<>();
     private static final Set<CoverFusionWindows> attached = Collections.newSetFromMap(new WeakHashMap<>());
     private final ViewGroup root;
     private final boolean card;
     private final IdentityHashMap<View, Layer> layers = new IdentityHashMap<>();
     private Rect safe;
+    private boolean retryBeforeDraw;
+    private boolean reported;
+    private int containerId = View.NO_ID;
+    private CardFrame frame;
 
     static void install(XposedInterface module, ClassLoader loader) {
         try {
             var constructor = loader.loadClass(CARD).getDeclaredConstructor(Context.class, AttributeSet.class);
             module.hook(constructor).setExceptionMode(PROTECTIVE).intercept(chain -> {
                 Object result = chain.proceed();
-                new CoverFusionWindows((ViewGroup) chain.getThisObject(), true);
+                bindCard((ViewGroup) chain.getThisObject());
                 return result;
             });
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
-            NativeModule.warning("MiLink floating card unavailable; original card retained", error);
+            NativeModule.warning("MiLink card constructor unavailable", error);
+        }
+        // MiLink submits application maxBounds again when local or remote content arrives.
+        for (String name : new String[]{"addView", "updateViewLayout"}) {
+            try {
+                Class<?> host = loader.loadClass(CARD);
+                Class<?> manager = loader.loadClass("android.view.WindowManagerImpl");
+                var submit = manager.getDeclaredMethod(name, View.class, ViewGroup.LayoutParams.class);
+                module.hook(submit).setExceptionMode(PROTECTIVE).intercept(chain -> {
+                    if (!host.isInstance(chain.getArg(0)) || !(chain.getArg(1) instanceof WindowManager.LayoutParams p)
+                            || p.type != STATUS_BAR_SUB_PANEL) return chain.proceed();
+                    var binding = bindCard((ViewGroup) chain.getArg(0));
+                    if (binding.frame == null) binding.frame = new CardFrame(binding.root, (WindowManager) chain.getThisObject());
+                    return binding.frame.submit(chain, p);
+                });
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+                NativeModule.warning("MiLink card window " + name + " unavailable; using attached layout", error);
+            }
+        }
+        try {
+            // Nearby phones supply a local card after the host has already opened. It can be
+            // attached to a reused window, independently of the remote InlineContentView path.
+            Class<?> host = loader.loadClass(CARD);
+            localCardType = loader.loadClass(LOCAL);
+            var attach = localCardType.getDeclaredMethod("onAttachedToWindow");
+            module.hook(attach).setExceptionMode(PROTECTIVE).intercept(chain -> {
+                Object result = chain.proceed();
+                View card = (View) chain.getThisObject();
+                if (card.getRootView() instanceof ViewGroup window && host.isInstance(window)) {
+                    CoverFusionWindows binding = bindCard(window);
+                    binding.retryBeforeDraw = true;
+                }
+                return result;
+            });
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            NativeModule.warning("MiLink local card attachment unavailable; using window layout", error);
         }
         try {
             var create = loader.loadClass(ACTIVITY).getDeclaredMethod("onCreate", Bundle.class);
@@ -60,6 +105,17 @@ final class CoverFusionWindows implements View.OnAttachStateChangeListener, View
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
             NativeModule.warning("MiLink device list unavailable; original page retained", error);
         }
+        NativeModule.info("MiLink UI initialized; cover cards enabled=" + CoverFusionControlCenter.enabled());
+    }
+
+    static CoverFusionWindows bindCard(ViewGroup root) {
+        WeakReference<CoverFusionWindows> reference = cards.get(root);
+        CoverFusionWindows binding = reference == null ? null : reference.get();
+        if (binding == null) {
+            binding = new CoverFusionWindows(root, true);
+            cards.put(root, new WeakReference<>(binding));
+        }
+        return binding;
     }
 
     CoverFusionWindows(ViewGroup root, boolean card) {
@@ -77,11 +133,14 @@ final class CoverFusionWindows implements View.OnAttachStateChangeListener, View
         if (!attached.add(this)) return;
         v.getViewTreeObserver().addOnGlobalLayoutListener(this);
         if (card) v.getViewTreeObserver().addOnPreDrawListener(this);
+        reported = false;
         onGlobalLayout();
     }
 
     @Override public void onViewDetachedFromWindow(View v) {
         attached.remove(this);
+        if (frame != null) { root.removeCallbacks(frame); frame = null; }
+        retryBeforeDraw = false;
         ViewTreeObserver observer = v.getViewTreeObserver();
         if (observer.isAlive()) {
             observer.removeOnGlobalLayoutListener(this);
@@ -91,8 +150,23 @@ final class CoverFusionWindows implements View.OnAttachStateChangeListener, View
     }
 
     @Override public void onGlobalLayout() {
+        refreshBounds();
+        // Attachment can precede display configuration and the first non-empty layout. Retry
+        // once at draw time, without posting a frame or polling metrics while the card is open.
+        retryBeforeDraw = card && safe == null && CoverFusionControlCenter.enabled();
+    }
+
+    private void refreshBounds() {
         try {
-            safe = CoverFusionControlCenter.enabled() ? area() : null;
+            // A reused card can already be attached when the local content is delivered.
+            if (card && frame == null && root.isAttachedToWindow() && root.getRootView() == root
+                    && root.getLayoutParams() instanceof WindowManager.LayoutParams p && p.type == STATUS_BAR_SUB_PANEL) {
+                WindowManager manager = root.getContext().getSystemService(WindowManager.class);
+                if (manager != null) frame = new CardFrame(root, manager);
+            }
+            boolean enabled = frame == null ? CoverFusionControlCenter.enabled() : frame.onCover();
+            if (frame != null) frame.reconcile(enabled);
+            safe = enabled ? area() : null;
             if (safe == null) { restore(); return; }
             if (card) layoutCards(); else layoutPage();
         } catch (RuntimeException | LinkageError error) {
@@ -102,19 +176,36 @@ final class CoverFusionWindows implements View.OnAttachStateChangeListener, View
     }
 
     @Override public boolean onPreDraw() {
-        // The OEM loading/error animation may write fresh scale values between layouts.
-        if (safe != null && card) for (Layer layer : layers.values()) layer.apply();
+        if (!card) return true;
+        if (retryBeforeDraw) {
+            retryBeforeDraw = false;
+            refreshBounds();
+        } else if (safe != null) {
+            // The child list, visibility and measured size can all change after global layout.
+            // Reconcile before drawing even if there were no visible children last time.
+            try {
+                if (CoverFusionControlCenter.enabled()) layoutCards(); else restore();
+            } catch (RuntimeException | LinkageError error) {
+                restore();
+                NativeModule.warning("MiLink card draw fit unavailable", error);
+            }
+        }
         return true;
     }
 
     private Rect area() {
+        if (card && root.getLayoutParams() instanceof WindowManager.LayoutParams p && p.type != STATUS_BAR_SUB_PANEL) return null;
         Display display = root.getDisplay();
         if (display == null || root.getRootView() != root || root.getWidth() <= 0 || root.getHeight() <= 0) return null;
         DisplayMetrics metrics = new DisplayMetrics();
         display.getRealMetrics(metrics);
         int rotation = display.getRotation();
         int width = metrics.widthPixels, height = metrics.heightPixels;
-        if (!CutoutAppConfig.isCoverDisplay(width, height) || width != CoverRotation.width(rotation)) return null;
+        if (!CutoutAppConfig.isCoverDisplay(width, height) || width != CoverRotation.width(rotation)) {
+            // A service window can report the app's maxBounds here, especially at cold start.
+            // Confirm the physical panel independently. Never identify a cover by card size.
+            if (!card || (frame == null && !coverPanel(display))) return null;
+        }
         DisplayCutout cutout = display.getCutout();
         Insets camera = cutout == null ? Insets.NONE : Insets.of(cutout.getSafeInsetLeft(), cutout.getSafeInsetTop(),
                 cutout.getSafeInsetRight(), cutout.getSafeInsetBottom());
@@ -123,7 +214,18 @@ final class CoverFusionWindows implements View.OnAttachStateChangeListener, View
         int[] at = new int[2];
         root.getLocationOnScreen(at);
         Rect window = new Rect(at[0], at[1], at[0] + root.getWidth(), at[1] + root.getHeight());
-        return viewport(rotation, camera, bars, window, card ? root.getResources().getDisplayMetrics().density : 0f);
+        Rect result = viewport(rotation, camera, bars, window, card ? root.getResources().getDisplayMetrics().density : 0f);
+        if (card && !reported && result != null) {
+            reported = true;
+            NativeModule.info("MiLink cover card: metrics=" + metrics.widthPixels + "x" + metrics.heightPixels
+                    + " rotation=" + rotation + " window=" + window + " safe=" + result);
+        }
+        return result;
+    }
+
+    private static boolean coverPanel(Display display) {
+        Display.Mode mode = display == null ? null : display.getMode();
+        return mode != null && CutoutAppConfig.isCoverDisplay(mode.getPhysicalWidth(), mode.getPhysicalHeight());
     }
 
     static Rect viewport(int rotation, Insets camera, Insets bars, Rect window, float gapDensity) {
@@ -143,22 +245,46 @@ final class CoverFusionWindows implements View.OnAttachStateChangeListener, View
         return safe;
     }
 
+    private View cardContent(View child) {
+        // The phone supplies a full-window MainCardView with its own scale animation and
+        // outside-click handler. Only move its centered content, leaving that outer view alone.
+        if (localCardType == null || !localCardType.isInstance(child) || child.getLeft() != 0 || child.getTop() != 0
+                || child.getWidth() != root.getWidth() || child.getHeight() != root.getHeight()) return child;
+        if (containerId == View.NO_ID) containerId = child.getResources().getIdentifier("container_view", "id", PACKAGE);
+        View panel = containerId == 0 ? null : child.findViewById(containerId);
+        return panel instanceof ViewGroup && panel.getParent() == child && panel.getWidth() > 0 && panel.getHeight() > 0
+                && panel.getVisibility() != View.GONE ? panel : child;
+    }
+
     private void layoutCards() {
-        layers.entrySet().removeIf(entry -> {
-            View v = entry.getKey();
-            if (v.getParent() == root && v.getVisibility() != View.GONE) return false;
-            entry.getValue().restore();
-            return true;
-        });
+        int tracked = 0;
         for (int i = 0; i < root.getChildCount(); ++i) {
             View child = root.getChildAt(i);
             if (child instanceof ViewStub || child.getVisibility() == View.GONE) continue;
-            var fit = CoverDetailGeometry.fitSliderPanel(safe, child.getWidth(), child.getHeight());
-            if (fit == null) continue;
+            if (child.getWidth() <= 0 || child.getHeight() <= 0) continue;
             // Preserve the provider's SurfacePackage dimensions, the full-size tap-to-dismiss
             // background and the host's bottom gesture. Transform the inline parent as a unit.
-            layers.computeIfAbsent(child, Layer::new).place(fit.bounds(), fit.scale());
+            View target = cardContent(child);
+            Layer layer = layers.get(child);
+            if (layer == null || layer.view != target) {
+                if (layer != null) layer.restore();
+                layer = new Layer(target);
+                layers.put(child, layer);
+                if (target != child || child instanceof android.widget.inline.InlineContentView) {
+                    NativeModule.info("MiLink cover content: " + (target == child ? "inline" : "local")
+                            + " window=" + root.getWidth() + "x" + root.getHeight()
+                            + " content=" + target.getWidth() + "x" + target.getHeight() + " safe=" + safe);
+                }
+            }
+            layer.fitCard(safe);
+            ++tracked;
         }
+        if (tracked != layers.size()) layers.entrySet().removeIf(entry -> {
+            View v = entry.getKey();
+            if (v.getParent() == root && v.getVisibility() != View.GONE && v.getWidth() > 0 && v.getHeight() > 0) return false;
+            entry.getValue().restore();
+            return true;
+        });
     }
 
     private void layoutPage() {
@@ -187,11 +313,103 @@ final class CoverFusionWindows implements View.OnAttachStateChangeListener, View
 
     private void restore() { safe = null; restoreLayers(); }
 
+    /** Only the service's MLKeyEventLayout owns this frame. The provider keeps its own sizes. */
+    private static final class CardFrame implements Runnable {
+        private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
+        private record Submission(WindowManager.LayoutParams params, int nativeWidth, int nativeHeight) {}
+        private final ViewGroup root;
+        private final WindowManager manager;
+        private Submission applied;
+        private WindowManager.LayoutParams refreshing;
+        private boolean pending;
+
+        CardFrame(ViewGroup root, WindowManager manager) {
+            this.root = root;
+            this.manager = manager;
+        }
+
+        private boolean onCover() {
+            return CoverFusionControlCenter.enabled()
+                    && coverPanel(root.isAttachedToWindow() ? root.getDisplay() : manager.getDefaultDisplay());
+        }
+
+        private Submission prepare(WindowManager.LayoutParams request) {
+            boolean own = applied != null && request == applied.params;
+            int w = own && request.width == MATCH ? applied.nativeWidth : request.width;
+            int h = own && request.height == MATCH ? applied.nativeHeight : request.height;
+            boolean fit = onCover();
+            int width = fit ? MATCH : w, height = fit ? MATCH : h;
+            if (request.width == width && request.height == height) return new Submission(request, w, h);
+            // Never change MiLink's cached params: it reuses the same object for several cards.
+            var copy = new WindowManager.LayoutParams();
+            copy.copyFrom(request);
+            copy.width = width;
+            copy.height = height;
+            return new Submission(copy, w, h);
+        }
+
+        private void accepted(Submission next) {
+            // An unsuccessful or superseded submission must not lose the last native request.
+            if (root.getLayoutParams() == next.params) {
+                applied = next.params.width != next.nativeWidth || next.params.height != next.nativeHeight ? next : null;
+            }
+        }
+
+        Object submit(XposedInterface.Chain chain, WindowManager.LayoutParams request) throws Throwable {
+            if (request == refreshing) return chain.proceed();
+            Submission next;
+            try {
+                next = prepare(request);
+            } catch (RuntimeException | LinkageError error) {
+                NativeModule.warning("MiLink card frame unavailable; using native request", error);
+                return chain.proceed();
+            }
+            Object result = next.params == request ? chain.proceed() : chain.proceed(new Object[]{root, next.params});
+            accepted(next);
+            return result;
+        }
+
+        private WindowManager.LayoutParams current() {
+            if (!root.isAttachedToWindow() || !(root.getLayoutParams() instanceof WindowManager.LayoutParams p)
+                    || p.type != STATUS_BAR_SUB_PANEL) return null;
+            return p;
+        }
+
+        void reconcile(boolean fit) {
+            // A fold or preference change need not cause another MiLink submission. Never
+            // perform a nested window update during a layout traversal.
+            if (pending || refreshing != null) return;
+            var p = current();
+            if (p != null && (fit ? p.width != MATCH || p.height != MATCH : applied != null && p == applied.params)) {
+                pending = root.post(this);
+            }
+        }
+
+        @Override public void run() {
+            pending = false;
+            try {
+                var p = current();
+                if (p == null) return;
+                var next = prepare(p);
+                if (next.params == p) return;
+                refreshing = next.params;
+                manager.updateViewLayout(root, refreshing);
+                accepted(next);
+            } catch (RuntimeException | LinkageError error) {
+                NativeModule.warning("MiLink card frame refresh unavailable", error);
+            } finally {
+                refreshing = null;
+            }
+        }
+    }
+
     private static final class Layer {
         final View view;
         int width, height, appliedWidth, appliedHeight;
         float sx, sy, tx, ty, appliedX, appliedY, appliedTx, appliedTy;
         float scale, centerX, centerY;
+        private Rect fittedArea;
+        private int fittedWidth, fittedHeight;
 
         Layer(View v) {
             view = v;
@@ -209,6 +427,18 @@ final class CoverFusionWindows implements View.OnAttachStateChangeListener, View
             if (p.width == w && p.height == h) return;
             p.width = w; p.height = h;
             view.setLayoutParams(p);
+        }
+
+        void fitCard(Rect area) {
+            int w = view.getWidth(), h = view.getHeight();
+            if (w == fittedWidth && h == fittedHeight && area.equals(fittedArea)) {
+                apply(); // The host may have changed the pivot or animated its own scale.
+                return;
+            }
+            var fit = CoverDetailGeometry.fitSliderPanel(area, w, h);
+            if (fit == null) return;
+            fittedArea = area; fittedWidth = w; fittedHeight = h;
+            place(fit.bounds(), fit.scale());
         }
 
         void place(Rect bounds, float ratio) {
